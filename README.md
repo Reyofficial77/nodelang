@@ -1,17 +1,23 @@
+<p align="center">
+  <img src="logo/node-lang.png" width="72" alt="NodeLang Logo">
+</p>
+
 # NodeLang (v0.1)
 
-**NodeLang** adalah bahasa pemrograman khusus pemodelan 3D (`.node`) yang mengekspor hasil akhir ke format Wavefront `.obj`. Versi `v0.1` dibangun dengan Python murni (tanpa dependency eksternal) dan dirancang dengan arsitektur **Lexer → Parser → AST → Interpreter → Geometry Kernel → OBJ Exporter** agar mudah diporting 1:1 ke Rust pada `v1`.
+**English** | [Bahasa Indonesia](docs/README.id.md) | [Bahasa Melayu](docs/README.ms.md) | [Tiếng Việt](docs/README.vi.md) | [简体中文](docs/README.zh.md) | [Filipino](docs/README.fil.md) | [日本語](docs/README.ja.md) | [한국어](docs/README.ko.md) | [Español](docs/README.es.md) | [Português](docs/README.pt.md)
 
-> File prototipe lama (`node.py`, `cube.py`, `cube.obj`) tetap dipertahankan tanpa perubahan.
+**NodeLang** is a procedural 3D modeling programming language (`.node`) that supports **13 native 3D export formats** (`.obj`+`.mtl`, `.glb`, `.gltf`, `.stl` binary/ASCII, `.ply`, `.3mf`, `.dae`/`.collada`, `.usda`/`.usd`, `.off`, `.x3d`, `.dxf`, `.scad`, `.xyz`/`.pts`) and **7 native import formats** (`.obj`, `.stl`, `.off`, `.ply`, `.glb`, `.gltf`, `.3mf`). It includes reusable **3D Templates** (`template`/`pub`/`import`), **zero-overlap cloning** (`clone`/`count`/`area` with 11 layout types), and **NodeLang 3D Studio** (`http://localhost:6969`). Version `v0.1` is written in pure Python `3.10+` with zero external dependencies and is structured along **Lexer → Parser → AST → Interpreter → Geometry Kernel → Exporters / Importers** for a clean 1:1 port to Rust in `v1`.
 
-## Instalasi (Windows, macOS, Linux)
+> Legacy prototype files (`node.py`, `cube.py`, `cube.obj`) remain untouched.
 
-Pastikan **Python 3.10+** sudah terpasang.
+## Installation (Windows, macOS, Linux)
+
+Make sure **Python 3.10+** is installed.
 
 ### Windows (PowerShell)
 ```powershell
 .\install.ps1
-# lalu reload profile (atau buka terminal baru):
+# then reload your profile (or open a new terminal):
 . $PROFILE
 ```
 
@@ -19,73 +25,81 @@ Pastikan **Python 3.10+** sudah terpasang.
 ```sh
 chmod +x install.sh
 ./install.sh
-# lalu reload shell profile (sesuai output installer), misalnya:
+# then reload your shell profile (per installer output), e.g.:
 source ~/.zshrc   # macOS (default zsh)
 source ~/.bashrc  # Linux (default bash)
 ```
 
-### Manual (semua OS)
+### Manual (all OSes)
 ```sh
 python3 -m pip install -e .        # Windows: python -m pip install -e .
-nodelang install-shell             # auto-detect shell & pasang smart wrapper
-# atau pilih shell tertentu:
-nodelang install-shell --shell zsh # pilihan: bash, zsh, fish, powershell, pwsh
-nodelang shell-hook bash           # hanya cetak snippet tanpa menulis file
-nodelang uninstall-shell           # hapus wrapper dengan aman
+nodelang install-shell             # auto-detect shell & install smart wrapper
+# or pick a specific shell:
+nodelang install-shell --shell zsh # options: bash, zsh, fish, powershell, pwsh
+nodelang shell-hook bash           # print snippet only without writing files
+nodelang uninstall-shell           # safely remove the wrapper
 ```
 
-## Cara Menjalankan
+## Usage
 
 ```sh
-# Jalankan file .node langsung dengan smart wrapper `node`
+# Run .node files directly using the smart `node` wrapper
 node examples/cube.node
 node examples/house.node
 node examples/temple.node
+node examples/dirt_field.node
 
-# Inspeksi token dan AST
+# Launch NodeLang 3D Studio (realtime preview & code editor)
+node server start
+
+# Inspect tokens and AST
 node tokens examples/cube.node
 node ast examples/cube.node
 
-# Mode interaktif (REPL)
+# List supported 3D formats
+nodelang formats
+nodelang formats --check .glb
+
+# Interactive mode (REPL)
 nodelang repl
-# atau cukup:
+# or simply:
 nodelang
 
-# Alternatif eksplisit tanpa wrapper
+# Explicit alternative without the wrapper
 python -m nodelang examples/cube.node   # Linux/macOS: python3 -m nodelang ...
 
-# Jalankan semua unit & integration test
+# Run all unit & integration tests
 python -m unittest discover -s tests -v # Linux/macOS: python3 -m unittest ...
 ```
 
-> **Catatan Node.js:** Smart wrapper (`bash`, `zsh`, `fish`, PowerShell, `pwsh`, dan `node.cmd` untuk CMD di folder proyek) hanya meneruskan argumen `.node` (termasuk `node run/tokens/ast <file>.node`) ke `nodelang`. Perintah lain seperti `node -v`, `node app.js`, atau `npm` tetap dijalankan langsung oleh executable Node.js (`nvm`, `fnm`, `volta`, Homebrew, maupun system Node).
+> **Node.js Note:** The smart wrapper (`bash`, `zsh`, `fish`, PowerShell, `pwsh`, and `node.cmd` for CMD inside the project folder) only forwards `.node` commands (including `node run/tokens/ast <file>.node`) and `node server start/stop/status` to `nodelang`. All other commands such as `node -v`, `node app.js`, or `npm` continue to run directly via your Node.js executable (`nvm`, `fnm`, `volta`, Homebrew, or system Node).
 
-## Extension Editor (VS Code & Zed)
+## Editor Extensions (VS Code & Zed)
 
 ### VS Code / Antigravity / Cursor (`editors/vscode/` & `.vscode/`)
-File paket siap pasang terbaru: **`editors/vscode/dist/nodelang-0.3.1.vsix`**
+Latest ready-to-install package: **`editors/vscode/dist/nodelang-0.4.0.vsix`**
 
 ```powershell
-# Build & langsung install ke VS Code
+# Build & install directly into VS Code
 python editors/vscode/build_vsix.py --install
 ```
 
-Atau pasang manual di VS Code: **Extensions** → **`...`** → **Install from VSIX...** → pilih `editors/vscode/dist/nodelang-0.3.1.vsix`.
-*(Opsional: aktifkan file icon theme **"NodeLang Icons"** bila tema ikon aktif menimpa logo `.node`.)*
+Or install manually in VS Code: **Extensions** → **`...`** → **Install from VSIX...** → select `editors/vscode/dist/nodelang-0.4.0.vsix`.
+*(Optional: enable the **"NodeLang Icons"** file icon theme if your active icon theme overrides the `.node` logo.)*
 
-Workspace ini juga menyertakan folder **`.vscode/`** (`settings.json`, `tasks.json`, `extensions.json`, `manifest.json`) sehingga file `*.node` otomatis dikenali sebagai `nodelang`, semantic highlighting & autocomplete di dalam string `export("...")` aktif, dan menekan `Ctrl+Shift+B` langsung menjalankan file `.node` yang sedang dibuka.
+This workspace also includes **`.vscode/`** (`settings.json`, `tasks.json`, `extensions.json`, `manifest.json`), so `*.node` files are automatically recognized as `nodelang`, semantic highlighting and autocomplete inside `export("...")` strings are active, and pressing `Ctrl+Shift+B` runs the open `.node` file immediately.
 
 ### Zed (`editors/zed/`)
-Zed hanya membaca manifest **`extension.toml`** (bukan `.vscode/manifest.json` / `package.json`). Extension Zed lengkap tersedia di **`editors/zed/`** (logo SVG vektor `NodeLang Icons`, syntax highlighting, dan LSP `nodelang lsp`):
+Zed reads **`extension.toml`** manifests (not `.vscode/manifest.json` / `package.json`). A full Zed extension is included in **`editors/zed/`** (vector SVG `NodeLang Icons`, syntax highlighting, and `nodelang lsp`):
 
-1. Buka **Zed** → tekan `Ctrl+Shift+P` (macOS: `Cmd+Shift+P`) → pilih **`zed: install dev extension`**.
-2. Pilih folder **`editors/zed`** (bukan `.vscode`).
-3. *(Opsional)* Tambahkan `"semantic_tokens": "combined"` di `settings.json` Zed agar pewarnaan semantic LSP aktif penuh, lalu pilih icon theme **`NodeLang Icons (Dark)`** / **`NodeLang Icons (Light)`**.
+1. Open **Zed** → press `Ctrl+Shift+P` (macOS: `Cmd+Shift+P`) → select **`zed: install dev extension`**.
+2. Choose the **`editors/zed`** folder (not `.vscode`).
+3. *(Optional)* Add `"semantic_tokens": "combined"` to your Zed `settings.json` for full LSP semantic coloring, and select **`NodeLang Icons (Dark)`** / **`NodeLang Icons (Light)`**.
 
-## Contoh Singkat
+## Quick Example
 
 ```node
-// Gaya utama mirip Python (indentasi / tab setelah ':')
+// Pythonic indented pipeline style (tab / spaces after ':')
 create tanah = plane(16, 16, subdivisions: 4):
     name("tanah")
 
@@ -95,49 +109,49 @@ cube(4):
     export("out/cube.obj")
 ```
 
-## Sintaks Utama
+## Core Syntax
 
-- **Variabel / objek**: `create x = 10` (atau alias `let x = 10`), reassignment `x = x + 5`
-- **Tipe data**: integer, float, string (`"..."`), boolean (`true`/`false`), `null`, list (`[1, 2, 3]`), dan `Mesh`
-- **Komentar**: `// baris`, `# baris`, `/* blok */`
-- **Pipeline berindentasi** (direkomendasikan): akhiri baris dengan `:` lalu indentasi (tab/spasi) di baris berikutnya (`a:\n    f(b)\n    g(c)` setara dengan `g(f(a, b), c)`)
-- **Pipeline 1-baris** (opsional / kompatibilitas): `a -> f(b)` atau `a |> f(b)`
-- **Argumen bernama**: `cylinder(radius: 0.5, height: 3)` atau `cylinder(radius = 0.5, height = 3)`
-- **Operator**: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!` (operator `+` juga menggabungkan dua `Mesh` atau dua list)
-- **Percabangan & perulangan**: `if / else if / else`, `for i in 0..6 { ... }`, `for i in 0..=6 { ... }`
-- **Fungsi**: `fn nama(a, b = 1.0) { return ... }`
+- **Variables / objects**: `create x = 10` (or alias `let x = 10`), reassignment `x = x + 5`
+- **Data types**: integer, float, string (`"..."`), boolean (`true`/`false`), `null`, list (`[1, 2, 3]`), and `Mesh`
+- **Comments**: `// line`, `# line`, `/* block */`
+- **Indented pipelines** (recommended): end a line with `:` and indent (tabs/spaces) subsequent steps (`a:\n    f(b)\n    g(c)` equals `g(f(a, b), c)`)
+- **Inline pipelines** (optional / compatibility): `a -> f(b)` or `a |> f(b)`
+- **Named arguments**: `cylinder(radius: 0.5, height: 3)` or `cylinder(radius = 0.5, height = 3)`
+- **Operators**: `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!` (`+` also merges two `Mesh` values or two lists)
+- **Control flow & loops**: `if / else if / else`, `for i in 0..6 { ... }`, `for i in 0..=6 { ... }`
+- **Functions**: `fn name(a, b = 1.0) { return ... }`
 
-## Built-in Standar
+## Standard Built-ins
 
-### Primitif 3D
-| Fungsi | Deskripsi |
+### 3D Primitives
+| Function | Description |
 | --- | --- |
-| `cube(size)` / `cube(w, h, d)` / `cube(width:, height:, depth:)` | Balok/kubus terpusat di `(0, 0, 0)` |
-| `sphere(radius=1, segments=16, rings=12)` | Bola UV |
-| `cylinder(radius=1, height=2, segments=24, radius_top=null)` | Silinder atau frustum |
-| `cone(radius=1, height=2, segments=24)` | Kerucut |
-| `pyramid(base=1, height=1, sides=4)` | Piramida (`sides=4` beralas persegi sejajar sumbu) |
-| `plane(width=1, depth=1, subdivisions=1)` | Bidang XZ pada `y = 0` menghadap `+Y` |
+| `cube(size)` / `cube(w, h, d)` / `cube(width:, height:, depth:)` | Box/cube centered at `(0, 0, 0)` |
+| `sphere(radius=1, segments=16, rings=12)` | UV sphere |
+| `cylinder(radius=1, height=2, segments=24, radius_top=null)` | Cylinder or frustum |
+| `cone(radius=1, height=2, segments=24)` | Cone |
+| `pyramid(base=1, height=1, sides=4)` | Pyramid (`sides=4` produces an axis-aligned square base) |
+| `plane(width=1, depth=1, subdivisions=1)` | XZ plane at `y = 0` facing `+Y` |
 
-### Transformasi & Scene
+### Transforms & Scene
 - `move(mesh, x=0, y=0, z=0)` (alias `translate`)
-- `rotate(mesh, x=0, y=0, z=0)` (dalam derajat, urutan `Rx → Ry → Rz`)
-- `scale(mesh, x=1, y=null, z=null)` (skala tunggal = seragam; skala negatif otomatis membalik winding agar normal tetap ke luar)
-- `name(mesh, label)` — memberi nama objek `o <label>` di file `.obj`
-- `color(mesh, "#RRGGBB" | "yellow" | r, g, b)` — memberi warna/material pada objek (mendukung RGB `0..1` atau `0..255`; otomatis ikut tersimpan ke `.glb`/`.gltf`, `.obj`+`.mtl`, `.ply`, `.usda`, `.x3d`, `.scad`)
-- `merge(...)` — menggabungkan beberapa `Mesh` atau list `Mesh`
-- `group(label, ...)` — menggabungkan lalu memberi nama
-- `export(mesh, filename="output.obj", format=null)` — ekspor otomatis ke **13 format 3D native** (`.obj`, `.glb`, `.gltf`, `.stl` binary/ASCII, `.ply`, `.3mf`, `.dae`/`.collada`, `.usda`/`.usd`, `.off`, `.x3d`, `.dxf`, `.scad`, `.xyz`/`.pts`)
-- `load(filename)` — memuat mesh dari file **`.obj`**, **`.stl`** (binary/ASCII), **`.off`**, atau **`.ply`**
-- `info(mesh)` — menampilkan ringkasan jumlah objek, vertex, face, dan bounds
+- `rotate(mesh, x=0, y=0, z=0)` (degrees, order `Rx → Ry → Rz`)
+- `scale(mesh, x=1, y=null, z=null)` (single arg = uniform; negative scale reverses winding to preserve outward normals)
+- `name(mesh, label)` — sets object name (`o <label>` in `.obj`, prim name in USD/glTF)
+- `color(mesh, "#RRGGBB" | "yellow" | r, g, b)` — applies color/material (supports RGB `0..1` or `0..255`; exported automatically to `.glb`/`.gltf`, `.obj`+`.mtl`, `.ply`, `.usda`, `.x3d`, `.scad`)
+- `merge(...)` — merges multiple `Mesh` objects or lists of `Mesh`
+- `group(label, ...)` — merges and assigns a name
+- `export(mesh, filename="output.obj", format=null)` — exports to **13 native 3D formats** (`.obj`, `.glb`, `.gltf`, `.stl` binary/ASCII, `.ply`, `.3mf`, `.dae`/`.collada`, `.usda`/`.usd`, `.off`, `.x3d`, `.dxf`, `.scad`, `.xyz`/`.pts`)
+- `load(filename)` — imports a mesh from **7 native 3D formats**: **`.obj`**, **`.stl`** (binary/ASCII), **`.off`**, **`.ply`**, **`.glb`**, **`.gltf`**, or **`.3mf`**
+- `info(mesh)` — prints part, vertex, face counts, and bounding box
 
-Cek daftar format lewat CLI:
+Check formats via CLI:
 ```sh
 nodelang formats
 nodelang formats --check .glb
 ```
 
-Contoh ekspor multi-format & import:
+Multi-format export & import example:
 ```node
 create meja = load("models/meja.obj"):
     move(0, 0.5, 0)
@@ -146,7 +160,7 @@ create meja = load("models/meja.obj"):
     export("out/meja.3mf")
 ```
 
-### Template 3D (`template`, `pub`, `import`)
+### 3D Templates (`template`, `pub`, `import`)
 ```node
 // examples/templates/dirt_block.node
 pub(True)
@@ -173,31 +187,36 @@ clone(blok):
     export("out/dirt_field.glb")
 ```
 
-### Cloning & 11 Tipe Area Anti-Tabrakan
-Gunakan `clone(obj)` bersama `count(n)` dan `area(tipe, ...)`:
-- `expand` (menyebar seperti dirt block), `grid`, `line`, `stack`, `wall`, `circle`, `spiral`, `hex`, `scatter`, `terrain`, `cube_grid`.
+### Cloning & 11 Non-Overlapping Area Types
+Use `clone(obj)` together with `count(n)` and `area(type, ...)`:
+- `expand` (spreads outward like dirt blocks with zero overlap), `grid`, `line`, `stack`, `wall`, `circle`, `spiral`, `hex`, `scatter`, `terrain`, `cube_grid`.
 
 ### NodeLang 3D Studio (`http://localhost:6969`)
 ```sh
-node server start     # buka workspace, file 3D, editor kode & preview realtime
+node server start     # browse workspace, view 3D files, edit code with realtime preview
 node server status
 node server stop
 ```
 
-### Matematika & Utilitas
-- Konstanta: `PI`, `pi`, `TAU`
-- Fungsi math: `sin`, `cos`, `tan`, `sqrt`, `abs`, `min`, `max`, `floor`, `ceil`, `round`, `pow`, `rad`, `deg`
-- Utilitas: `print`, `str`, `int`, `float`, `len`, `push`, `range`
+### Math & Utilities
+- Constants: `PI`, `pi`, `TAU`
+- Math functions: `sin`, `cos`, `tan`, `sqrt`, `abs`, `min`, `max`, `floor`, `ceil`, `round`, `pow`, `rad`, `deg`
+- Utilities: `print`, `str`, `int`, `float`, `len`, `push`, `range`
 
-## Rencana Porting ke Rust (`v1`)
+## Rust Porting Plan (`v1`)
 
-| Modul Python (`v0.1`) | Padanan Rust (`v1`) |
+| Python Module (`v0.1`) | Rust Equivalent (`v1`) |
 | --- | --- |
 | `nodelang/errors.py` | `src/error.rs` (`Span`, `NodeLangError`) |
 | `nodelang/tokens.py` | `src/token.rs` (`enum TokenKind`, `struct Token`) |
 | `nodelang/lexer.py` | `src/lexer.rs` |
 | `nodelang/ast_nodes.py` | `src/ast.rs` (`enum Stmt`, `enum Expr`) |
 | `nodelang/parser.py` | `src/parser.rs` |
-| `nodelang/geometry.py` | `src/geometry.rs` (`struct Mesh`, `struct MeshPart`, OBJ writer) |
+| `nodelang/geometry.py` | `src/geometry.rs` (`struct Mesh`, `struct MeshPart`) |
+| `nodelang/exporters.py` | `src/export.rs` (13 native 3D formats) |
+| `nodelang/importers.py` | `src/import.rs` (7 native 3D formats) |
+| `nodelang/cloner.py` | `src/cloner.rs` (11 zero-overlap area layouts) |
 | `nodelang/interpreter.py` | `src/eval.rs` & `src/builtins.rs` |
+| `nodelang/lsp_server.py` | `src/lsp.rs` (JSON-RPC 2.0 LSP) |
+| `nodelang/server.py` | `src/server.rs` (NodeLang 3D Studio HTTP server) |
 | `nodelang/repl.py` & `__main__.py` | `src/main.rs` (`clap` / `rustyline`) |
