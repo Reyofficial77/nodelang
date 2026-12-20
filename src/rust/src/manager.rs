@@ -940,8 +940,9 @@ fn configure_background_spawn(cmd: &mut Command) {
 fn build_shell_command(command: &str) -> Command {
     #[cfg(windows)]
     {
+        // raw_arg keeps user quotes intact (std would escape them as \" which cmd.exe cannot parse).
         let mut c = Command::new("cmd");
-        c.args(["/C", command]);
+        c.raw_arg("/S /C").raw_arg(format!("\"{}\"", command));
         c
     }
     #[cfg(not(windows))]
@@ -1069,6 +1070,20 @@ mod tests {
         dir
     }
 
+    fn wait_port(port: u16, want_open: bool, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        loop {
+            let open = probe_tcp_port("127.0.0.1", port, Duration::from_millis(300));
+            if open == want_open {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
     fn free_port() -> u16 {
         let l = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
         l.local_addr().unwrap().port()
@@ -1150,8 +1165,16 @@ mod tests {
         let cfg_path = tmp.join("servers.json");
         let ws_dir = tmp.join("ws");
         std::fs::create_dir_all(&ws_dir).unwrap();
+        let _port_lock = crate::TEST_PORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let port = free_port();
-        let cmd = format!("\"{}\" -m http.server {} --bind 127.0.0.1", python, port);
+        // Minimal TCP listener: http.server's getfqdn() reverse-DNS lookup can stall for
+        // many seconds on macOS runners before it starts listening.
+        std::fs::write(
+            ws_dir.join("srv.py"),
+            "import socket, sys\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind((\"127.0.0.1\", int(sys.argv[1])))\ns.listen(16)\nwhile True:\n    c, _ = s.accept()\n    c.close()\n",
+        )
+        .unwrap();
+        let cmd = format!("{} srv.py {}", python, port);
 
         let mgr = ServerManager::new(Some(cfg_path));
         let _guard = CleanupGuard(mgr.clone());
@@ -1168,24 +1191,43 @@ mod tests {
             )
             .expect("add custom server");
 
+        let dump = |m: &ServerManager| {
+            m.logs_snapshot()
+                .iter()
+                .map(|e| format!("[{}] {}", e.source, e.message))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        };
+
         let start_msg = mgr
-            .start_server(&srv.id, Duration::from_secs(8))
-            .expect("start ok");
+            .start_server(&srv.id, Duration::from_secs(10))
+            .unwrap_or_else(|e| panic!("start failed: {} logs: {}", e, dump(&mgr)));
         assert!(start_msg.contains("running"), "msg={}", start_msg);
-        assert!(probe_tcp_port("127.0.0.1", port, Duration::from_secs(1)));
+        assert!(
+            wait_port(port, true, Duration::from_secs(5)),
+            "port not open after start; logs: {}",
+            dump(&mgr)
+        );
         let pid1 = mgr.statuses_snapshot()[&srv.id].pid.expect("pid1");
 
         let restart_msg = mgr
-            .restart_server(&srv.id, Duration::from_secs(8))
-            .expect("restart ok");
+            .restart_server(&srv.id, Duration::from_secs(10))
+            .unwrap_or_else(|e| panic!("restart failed: {} logs: {}", e, dump(&mgr)));
         assert!(restart_msg.contains("running"), "msg={}", restart_msg);
-        assert!(probe_tcp_port("127.0.0.1", port, Duration::from_secs(1)));
+        assert!(
+            wait_port(port, true, Duration::from_secs(5)),
+            "port not open after restart; logs: {}",
+            dump(&mgr)
+        );
         let pid2 = mgr.statuses_snapshot()[&srv.id].pid.expect("pid2");
         assert_ne!(pid1, pid2, "restart should spawn a fresh process");
 
         mgr.stop_server(&srv.id, Duration::from_secs(5))
             .expect("stop ok");
-        assert!(!probe_tcp_port("127.0.0.1", port, Duration::from_millis(400)));
+        assert!(
+            wait_port(port, false, Duration::from_secs(5)),
+            "port still open after stop"
+        );
         assert!(!mgr.statuses_snapshot()[&srv.id].running);
 
         let _ = std::fs::remove_dir_all(&tmp);

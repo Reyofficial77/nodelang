@@ -3,6 +3,10 @@ pub mod config;
 pub mod manager;
 pub mod net;
 
+/// Serializes tests that bind or probe ephemeral TCP ports so parallel tests cannot collide.
+#[cfg(test)]
+pub(crate) static TEST_PORT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const EMBEDDED_LOGO_PNG: &[u8] = include_bytes!("../../../logo/node-lang.png");
 

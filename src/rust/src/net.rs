@@ -117,16 +117,26 @@ mod tests {
 
     #[test]
     fn tcp_port_probe_detects_listener_and_closed() {
+        let _lock = crate::TEST_PORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
         let port = listener.local_addr().unwrap().port();
         assert!(probe_tcp_port("127.0.0.1", port, Duration::from_millis(300)));
         drop(listener);
-        assert!(!probe_tcp_port("127.0.0.1", port, Duration::from_millis(200)));
+        let mut closed = false;
+        for _ in 0..20 {
+            if !probe_tcp_port("127.0.0.1", port, Duration::from_millis(200)) {
+                closed = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(closed, "port should be closed after listener drop");
         assert!(!probe_tcp_port("127.0.0.1", 0, Duration::from_millis(100)));
     }
 
     #[test]
     fn mock_health_and_shutdown_endpoints() {
+        let _lock = crate::TEST_PORT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock http");
         let port = listener.local_addr().unwrap().port();
 
