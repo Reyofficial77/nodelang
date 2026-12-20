@@ -6,6 +6,7 @@ built-in NodeLang code editor with realtime preview — zero external packages.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import mimetypes
@@ -23,9 +24,10 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .decompiler import decompile_mesh_to_nodelang
 from .errors import NodeLangError
-from .exporters import EXPORT_FORMATS, EXTENSION_TO_FORMAT, FORMAT_BY_KEY, triangulate_face, triangle_normal
-from .geometry import Mesh
+from .exporters import EXPORT_FORMATS, EXTENSION_TO_FORMAT, FORMAT_BY_KEY, _image_mime_type, triangulate_face, triangle_normal
+from .geometry import Mesh, compute_triangle_uvs, part_bounds
 from .importers import IMPORT_EXTENSIONS, load_mesh
 from .interpreter import Interpreter
 from .lexer import tokenize
@@ -40,29 +42,61 @@ SKIP_DIRS = frozenset({"__pycache__", ".git", "node_modules", "target", "build",
 def mesh_to_viewer_json(mesh: Mesh) -> dict[str, Any]:
     """Serialize a Mesh into flat typed-array-friendly JSON for WebGL rendering."""
     parts_json: list[dict[str, Any]] = []
+    textures_map: dict[str, str] = {}
+    tex_path_to_id: dict[str, str] = {}
+
+    def _register_texture(mat_path: str | None) -> tuple[str | None, str | None]:
+        if not mat_path:
+            return None, None
+        p = Path(mat_path)
+        if not p.is_file():
+            return None, None
+        key = str(p.resolve())
+        tid = tex_path_to_id.get(key)
+        if tid is None:
+            tid = f"tex_{len(tex_path_to_id)}"
+            tex_path_to_id[key] = tid
+            mime = _image_mime_type(p)
+            b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+            textures_map[tid] = f"data:{mime};base64,{b64}"
+        return tid, p.name
+
     for part in mesh.parts:
         vertices_out: list[float] = []
         normals_out: list[float] = []
+        uvs_out: list[float] = []
         indices_out: list[int] = []
-        # Use flat per-triangle vertices so boxes/pyramids keep razor-sharp shading
+        bounds = part_bounds(part)
+        # Use flat per-triangle vertices so boxes/pyramids keep razor-sharp shading & UVs
         v_cursor = 0
         verts = part.vertices
         for face in part.faces:
             for i0, i1, i2 in triangulate_face(face):
                 v0, v1, v2 = verts[i0], verts[i1], verts[i2]
                 nx, ny, nz = triangle_normal(v0, v1, v2)
-                for vx, vy, vz in (v0, v1, v2):
+                uv0, uv1, uv2 = compute_triangle_uvs(part, v0, v1, v2, (nx, ny, nz), bounds)
+                for (vx, vy, vz), (u, tv) in ((v0, uv0), (v1, uv1), (v2, uv2)):
                     vertices_out.extend((round(vx, 5), round(vy, 5), round(vz, 5)))
                     normals_out.extend((round(nx, 5), round(ny, 5), round(nz, 5)))
+                    uvs_out.extend((round(u, 5), round(tv, 5)))
                 indices_out.extend((v_cursor, v_cursor + 1, v_cursor + 2))
                 v_cursor += 3
-        color = [round(c, 4) for c in part.color] if part.color is not None else [0.78, 0.82, 0.88]
+        mat_id, mat_name = _register_texture(part.material)
+        if part.color is not None:
+            color = [round(c, 4) for c in part.color]
+        elif mat_id is not None:
+            color = [1.0, 1.0, 1.0]  # Neutral white tint so texture colors stay true
+        else:
+            color = [0.78, 0.82, 0.88]
         parts_json.append({
             "name": part.name,
             "color": color,
             "hasColor": part.color is not None,
+            "materialId": mat_id,
+            "materialName": mat_name,
             "vertices": vertices_out,
             "normals": normals_out,
+            "uvs": uvs_out,
             "indices": indices_out,
             "vertexCount": len(part.vertices),
             "faceCount": len(part.faces),
@@ -72,6 +106,7 @@ def mesh_to_viewer_json(mesh: Mesh) -> dict[str, Any]:
     sz = mesh.size()
     return {
         "parts": parts_json,
+        "textures": textures_map,
         "stats": {
             "parts": mesh.part_count,
             "vertices": mesh.vertex_count,
@@ -398,6 +433,92 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             )
             res.pop("rawMesh", None)
             self._send_json(res, status=HTTPStatus.OK if ok else HTTPStatus.OK)
+            return
+
+        if route == "/api/compile-3d":
+            import tempfile
+
+            with self.server.state.lock:
+                root = self.server.state.workspace_dir
+
+            model_path = body.get("modelPath")
+            saved_asset: str | None = None
+            if model_path:
+                rel_clean = str(model_path).strip().replace("\\", "/")
+                target = _safe_resolve(root, rel_clean)
+                if target is None:
+                    self._send_json({"ok": False, "error": "Access outside workspace is forbidden"}, status=HTTPStatus.FORBIDDEN)
+                    return
+                if not target.is_file():
+                    self._send_json({"ok": False, "error": f"Model not found: {rel_clean}"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                try:
+                    mesh = load_mesh(target)
+                    code, summary = decompile_mesh_to_nodelang(
+                        mesh,
+                        source_label=target.name,
+                        source_rel_path=rel_clean,
+                    )
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                suggested = f"{target.stem}.node"
+                self._send_json({
+                    "ok": True,
+                    "code": code,
+                    "suggestedName": suggested,
+                    "summary": summary,
+                    "savedAsset": saved_asset,
+                })
+                return
+
+            filename_raw = str(body.get("filename", "")).strip()
+            data_b64 = str(body.get("dataBase64", "")).strip()
+            safe_name = Path(filename_raw).name
+            if not safe_name or not data_b64:
+                self._send_json({"ok": False, "error": "filename and dataBase64 are required"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            ext = Path(safe_name).suffix.lower()
+            if ext not in MODEL_EXT_SET:
+                self._send_json(
+                    {"ok": False, "error": f"Unsupported 3D format '{ext}'. Supported: {', '.join(IMPORT_EXTENSIONS)}"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+            try:
+                raw_bytes = base64.b64decode(data_b64)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": f"Invalid base64 payload: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_file = Path(tmp) / safe_name
+                    tmp_file.write_bytes(raw_bytes)
+                    mesh = load_mesh(tmp_file)
+                code, summary = decompile_mesh_to_nodelang(mesh, source_label=safe_name, source_rel_path=None)
+                if summary.get("needsSourceFile"):
+                    imported_dir = root / "imported"
+                    imported_dir.mkdir(parents=True, exist_ok=True)
+                    dest = imported_dir / safe_name
+                    dest.write_bytes(raw_bytes)
+                    saved_asset = f"imported/{safe_name}"
+                    code, summary = decompile_mesh_to_nodelang(
+                        mesh,
+                        source_label=safe_name,
+                        source_rel_path=saved_asset,
+                    )
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            self._send_json({
+                "ok": True,
+                "code": code,
+                "suggestedName": f"{Path(safe_name).stem}.node",
+                "summary": summary,
+                "savedAsset": saved_asset,
+            })
             return
 
         if route == "/api/export":

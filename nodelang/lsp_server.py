@@ -137,6 +137,20 @@ _BUILTINS: tuple[BuiltinDoc, ...] = (
         example='cube(2):\n    color("#F5CD30")',
     ),
     BuiltinDoc(
+        "material", "scene", "material(mesh, path, scale = 1.0, repeat_x = null, repeat_y = null)",
+        'material(${1:mesh}, "${2:textures/stone.png}")',
+        "Apply an image-based texture material (.png, .jpg, .webp, .bmp, .gif) with automatic box UV projection.",
+        (
+            ("mesh", None, "Target Mesh (auto-filled when piped)"),
+            ("path", '"textures/stone.png"', "Image file path"),
+            ("scale", "1.0", "Uniform UV tiling scale (> 0)"),
+            ("repeat_x", "null", "Optional horizontal UV repeat"),
+            ("repeat_y", "null", "Optional vertical UV repeat"),
+        ),
+        pipe_snippet='material("${1:textures/stone.png}")', pipeable=True,
+        example='cube(2):\n    material("textures/stone.png", scale: 2.0)\n    export("out/stone.glb")',
+    ),
+    BuiltinDoc(
         "merge", "scene", "merge(...items)", "merge(${1:a}, ${2:b})",
         "Combine multiple Meshes (or lists of Meshes) into one scene Mesh.",
         (("items", None, "Meshes or nested lists"),),

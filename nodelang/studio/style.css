@@ -219,11 +219,11 @@ html, body {
 .studio {
   height: calc(100vh - 48px);
   display: grid;
-  grid-template-columns: 230px minmax(320px, 1fr) minmax(320px, 1.15fr);
+  grid-template-columns: 230px minmax(280px, 1fr) minmax(280px, 1.15fr);
 }
 
 .studio.layout-editor {
-  grid-template-columns: 230px 1fr 0px;
+  grid-template-columns: 230px minmax(0, 1fr);
 }
 
 .studio.layout-editor .viewer-pane {
@@ -231,7 +231,7 @@ html, body {
 }
 
 .studio.layout-viewer {
-  grid-template-columns: 230px 0px 1fr;
+  grid-template-columns: 230px minmax(0, 1fr);
 }
 
 .studio.layout-viewer .editor-pane {
@@ -291,8 +291,27 @@ html, body {
 
 .panel-actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
   margin-bottom: 8px;
+}
+
+.compile-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.compile-btn:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--accent);
 }
 
 .section-title {
@@ -472,6 +491,10 @@ html, body {
   caret-color: #e6edf6;
 }
 
+.editor-input::placeholder {
+  color: #4f6079;
+}
+
 .editor-input::selection {
   background: rgba(56, 189, 248, 0.28);
 }
@@ -544,6 +567,8 @@ html, body {
 .viewer-pane {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   background: #111822;

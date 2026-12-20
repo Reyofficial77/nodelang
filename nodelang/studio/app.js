@@ -24,6 +24,7 @@ const AUTOCOMPLETE_ITEMS = [
   { label: "scale", kind: "transform", insert: "scale(1, 1, 1)" },
   { label: "name", kind: "scene", insert: 'name("object")' },
   { label: "color", kind: "scene", insert: 'color("#F5CD30")' },
+  { label: "material", kind: "scene", insert: 'material("textures/stone.png")' },
   { label: "merge", kind: "scene", insert: "merge()" },
   { label: "group", kind: "scene", insert: 'group("grp", )' },
   { label: "export", kind: "scene", insert: 'export("out/model.glb")' },
@@ -76,7 +77,7 @@ clone(block):
 
 const KW_RE = /^(create|let|fn|return|if|else|for|in|true|false|True|False|null)$/;
 const PRIM_RE = /^(cube|sphere|cylinder|cone|pyramid|plane)$/;
-const FN_RE = /^(move|translate|rotate|scale|name|color|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push|range)$/;
+const FN_RE = /^(move|translate|rotate|scale|name|color|material|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push|range)$/;
 const AREA_RE = /^(expand|grid|line|stack|wall|circle|spiral|hex|scatter|terrain|cube_grid)$/;
 const CONST_RE = /^(PI|pi|TAU)$/;
 
@@ -274,13 +275,21 @@ function updateHud(meshJson) {
 
 async function runCode(autoFit = false) {
   const code = el("codeEditor").value;
+  const overlay = el("viewerMessage");
+  if (!code.trim()) {
+    overlay.classList.add("hidden");
+    activeModel = null;
+    viewer.setMesh(null);
+    updateHud(null);
+    setStatus("Ready — blank editor");
+    return;
+  }
   setStatus("Running...");
   const res = await apiPost("/api/run", {
     content: code,
     path: activeFile,
     saveExports: false,
   });
-  const overlay = el("viewerMessage");
   if (!res.ok) {
     const msg = res.error ? `${res.error.kind} (Ln ${res.error.line}:${res.error.col}): ${res.error.message}` : "Execution failed";
     setStatus(msg, true);
@@ -298,6 +307,56 @@ async function runCode(autoFit = false) {
   } else {
     setStatus("OK (no Mesh output)");
   }
+}
+
+function ensureEditorVisible() {
+  const main = el("studioMain");
+  if (main.classList.contains("layout-viewer")) {
+    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.layout === "split"));
+    main.className = "studio layout-split";
+    requestAnimationFrame(() => viewer.resize());
+  }
+}
+
+async function applyCompiled3DResult(res, label) {
+  if (!res.ok) {
+    setStatus(res.error || "Failed to compile 3D model", true);
+    return;
+  }
+  activeFile = null;
+  activeModel = null;
+  el("activeFileLabel").textContent = res.suggestedName || "compiled.node";
+  el("codeEditor").value = res.code || "";
+  setDirty(true);
+  updateEditorVisuals();
+  ensureEditorVisible();
+  highlightActiveItems();
+  if (res.savedAsset) {
+    await loadWorkspace();
+  }
+  await runCode(true);
+  const s = res.summary || {};
+  if (s.needsSourceFile) {
+    setStatus(`Compiled ${label} → ${res.suggestedName} (load wrapper, ${s.parts || 0} parts)`);
+  } else {
+    setStatus(`Compiled ${label} → ${res.suggestedName} (${s.primitivesDetected || 0}/${s.parts || 0} primitives)`);
+  }
+}
+
+async function compileWorkspaceModel(rel) {
+  setStatus(`Compiling ${rel} → .node...`);
+  const res = await apiPost("/api/compile-3d", { modelPath: rel });
+  await applyCompiled3DResult(res, rel);
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
 }
 
 async function loadWorkspace() {
@@ -320,7 +379,20 @@ async function loadWorkspace() {
   (data.modelFiles || []).forEach((rel) => {
     const li = document.createElement("li");
     li.className = `file-item${rel === activeModel ? " active" : ""}`;
-    li.innerHTML = `<span class="file-name" title="${rel}">${rel}</span>`;
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "file-name";
+    nameSpan.title = rel;
+    nameSpan.textContent = rel;
+    const compileBtn = document.createElement("button");
+    compileBtn.className = "compile-btn";
+    compileBtn.textContent = "→ .node";
+    compileBtn.title = `Compile ${rel} into editable .node code`;
+    compileBtn.onclick = (e) => {
+      e.stopPropagation();
+      compileWorkspaceModel(rel);
+    };
+    li.appendChild(nameSpan);
+    li.appendChild(compileBtn);
     li.onclick = () => openModelFile(rel);
     modelList.appendChild(li);
   });
@@ -360,10 +432,12 @@ async function openModelFile(rel) {
 
 function highlightActiveItems() {
   document.querySelectorAll("#nodeFileList .file-item").forEach((elItem) => {
-    elItem.classList.toggle("active", elItem.textContent === activeFile);
+    const label = elItem.querySelector(".file-name");
+    elItem.classList.toggle("active", (label ? label.textContent : elItem.textContent) === activeFile);
   });
   document.querySelectorAll("#modelFileList .file-item").forEach((elItem) => {
-    elItem.classList.toggle("active", elItem.textContent === activeModel);
+    const label = elItem.querySelector(".file-name");
+    elItem.classList.toggle("active", (label ? label.textContent : elItem.textContent) === activeModel);
   });
 }
 
@@ -526,10 +600,14 @@ async function init() {
   // Load workspace files
   await loadWorkspace();
 
-  // Initialize editor with default demo script
-  el("codeEditor").value = DEFAULT_SCRIPT;
+  // Initialize editor BLANK on startup
+  el("codeEditor").value = "";
+  el("activeFileLabel").textContent = "untitled.node";
+  setDirty(false);
   updateEditorVisuals();
-  await runCode(true);
+  viewer.setMesh(null);
+  updateHud(null);
+  setStatus("Ready — blank editor");
 
   // Wire editor events
   const ed = el("codeEditor");
@@ -617,19 +695,59 @@ async function init() {
   el("btnNewFile").onclick = () => {
     activeFile = null;
     activeModel = null;
+    hasLoadedOnce = false;
     el("activeFileLabel").textContent = "untitled.node";
-    el("codeEditor").value = DEFAULT_SCRIPT;
+    el("codeEditor").value = "";
+    el("viewerMessage").classList.add("hidden");
+    setDirty(false);
+    updateEditorVisuals();
+    highlightActiveItems();
+    viewer.setMesh(null);
+    updateHud(null);
+    setStatus("Ready — new blank file");
+  };
+
+  // Import local .node script into editor
+  el("btnImportNode").onclick = () => el("fileImportNode").click();
+  el("fileImportNode").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const text = await file.text();
+    activeFile = null;
+    activeModel = null;
+    el("activeFileLabel").textContent = file.name;
+    el("codeEditor").value = text;
     setDirty(true);
     updateEditorVisuals();
-    runCode(true);
-  };
+    ensureEditorVisible();
+    highlightActiveItems();
+    await runCode(true);
+    setStatus(`Imported ${file.name}`);
+  });
+
+  // Import local 3D model (.obj/.stl/.off/.ply/.glb/.gltf/.3mf) and compile to .node
+  el("btnImport3D").onclick = () => el("fileImport3D").click();
+  el("fileImport3D").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setStatus(`Compiling ${file.name} → .node...`);
+    const buf = await file.arrayBuffer();
+    const res = await apiPost("/api/compile-3d", {
+      filename: file.name,
+      dataBase64: arrayBufferToBase64(buf),
+    });
+    await applyCompiled3DResult(res, file.name);
+  });
 
   document.querySelectorAll(".seg-btn").forEach((btn) => {
     btn.onclick = () => {
       document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       el("studioMain").className = `studio layout-${btn.dataset.layout}`;
-      setTimeout(() => viewer.resize(), 20);
+      requestAnimationFrame(() => viewer.resize());
+      setTimeout(() => viewer.resize(), 40);
     };
   });
 

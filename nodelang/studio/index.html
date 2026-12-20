@@ -51,8 +51,12 @@
       <div class="tab-panel active" id="panelFiles">
         <div class="panel-actions">
           <button class="btn btn-xs" id="btnNewFile">+ New .node</button>
+          <button class="btn btn-xs" id="btnImportNode" title="Import a .node script into editor">Import .node</button>
+          <button class="btn btn-xs btn-primary" id="btnImport3D" title="Import a 3D file (.obj, .stl, .glb, etc.) and auto-compile to .node">Import 3D → .node</button>
           <button class="btn btn-xs btn-ghost" id="btnRefreshFiles" title="Refresh workspace">Refresh</button>
         </div>
+        <input type="file" id="fileImportNode" accept=".node" class="hidden">
+        <input type="file" id="fileImport3D" accept=".obj,.stl,.off,.ply,.glb,.gltf,.3mf" class="hidden">
 
         <div class="file-section">
           <div class="section-title">NodeLang Scripts (.node)</div>
@@ -95,6 +99,7 @@
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
+            placeholder="// Write NodeLang code here, or use Import .node / Import 3D → .node"
             aria-label="NodeLang code editor"
           ></textarea>
           <ul class="autocomplete hidden" id="autocompleteMenu"></ul>

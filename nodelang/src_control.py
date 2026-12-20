@@ -1,14 +1,18 @@
-"""NodeLang Server Resource Control (SRC).
+"""NodeLang Server Resource Control (SRC) — Classic Control Panel Edition.
 
-Pure-Python (stdlib + tkinter) one-click desktop control panel for starting,
-stopping, restarting, monitoring, and opening local NodeLang 3D Studio servers
-without typing terminal commands. Mirrors the design in `src/src.figcraft`.
+Pure-Python (stdlib + tkinter) universal one-click local server manager.
+Supports NodeLang 3D Studio as well as Node.js, Vite.js, Python, or any
+custom server start command, with customizable names and logos.
+Styled in the classic XAMPP Control Panel utility aesthetic matching
+`src/src.figcraft`.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -17,7 +21,7 @@ import urllib.error
 import urllib.request
 import uuid
 import webbrowser
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -28,38 +32,64 @@ DEFAULT_CONFIG_PATH = Path.home() / ".nodelang" / "servers.json"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REPO_LOGO = REPO_ROOT / "logo" / "node-lang.png"
 
-# Palette matching polished `src/src.figcraft` (100/100 design audit)
-COLOR_BG = "#F5F6F8"
-COLOR_SURFACE = "#FFFFFF"
-COLOR_BORDER = "#E2E8F0"
-COLOR_BORDER_STRONG = "#CBD5E1"
-COLOR_TEXT = "#0F172A"
-COLOR_TEXT_SUB = "#64748B"
-COLOR_TEXT_MUTED = "#475569"
-COLOR_AMBER = "#F59E0B"
-COLOR_AMBER_HOVER = "#D97706"
-COLOR_ORANGE = "#C2410C"
-COLOR_ORANGE_HOVER = "#9A3412"
-COLOR_ORANGE_TINT = "#FFF7ED"
-COLOR_ORANGE_BORDER = "#FDBA74"
-COLOR_RED = "#DC2626"
-COLOR_RED_HOVER = "#B91C1C"
-COLOR_GREEN_BG = "#DCFCE7"
-COLOR_GREEN_TEXT = "#166534"
-COLOR_GREEN_DOT = "#16A34A"
-COLOR_STOPPED_BG = "#F1F5F9"
-COLOR_STOPPED_TEXT = "#334155"
-COLOR_STOPPED_DOT = "#64748B"
-COLOR_BUSY_BG = "#FEF3C7"
-COLOR_BUSY_TEXT = "#92400E"
-COLOR_BUSY_DOT = "#D97706"
-COLOR_DISABLED_BG = "#F8FAFC"
-COLOR_DISABLED_FG = "#64748B"
-COLOR_LOG_BG = "#0F172A"
-COLOR_LOG_OK = "#4ADE80"
-COLOR_LOG_ERR = "#F87171"
-COLOR_LOG_INFO = "#CBD5E1"
-COLOR_LOG_MUTED = "#94A3B8"
+SERVER_TYPES: tuple[str, ...] = ("nodelang", "nodejs", "vite", "custom")
+
+TYPE_LABELS: dict[str, str] = {
+    "nodelang": "NodeLang",
+    "nodejs": "Node.js",
+    "vite": "Vite.js",
+    "custom": "Custom",
+}
+
+SERVER_PRESETS: dict[str, dict[str, Any]] = {
+    "nodelang": {
+        "name": "NodeLang",
+        "host": "127.0.0.1",
+        "port": 6969,
+        "start_command": "",
+    },
+    "nodejs": {
+        "name": "Node.js API",
+        "host": "127.0.0.1",
+        "port": 3000,
+        "start_command": "node server.js",
+    },
+    "vite": {
+        "name": "Vite Frontend",
+        "host": "127.0.0.1",
+        "port": 5173,
+        "start_command": "npm run dev -- --port 5173",
+    },
+    "custom": {
+        "name": "Custom HTTP",
+        "host": "127.0.0.1",
+        "port": 8000,
+        "start_command": "python -m http.server 8000",
+    },
+}
+
+# Classic XAMPP Control Panel v3.3.0 palette
+WIN_BG = "#F0F0F0"
+WIN_WHITE = "#FFFFFF"
+WIN_GROUP_BORDER = "#DCDCDC"
+WIN_BTN = "#FBFBFB"
+WIN_BTN_HOVER = "#E5F1FB"
+WIN_BTN_DISABLED = "#F5F5F5"
+WIN_BTN_BORDER = "#ADADAD"
+WIN_BTN_DISABLED_BORDER = "#D4D4D4"
+WIN_TEXT = "#111111"
+WIN_TEXT_MUTED = "#666666"
+WIN_DISABLED_FG = "#8C8C8C"
+WIN_RUNNING_BG = "#B8F5B8"
+WIN_BUSY_BG = "#FFF4CC"
+WIN_ERR_BG = "#FADBD8"
+WIN_LOG_BG = "#FFFFFF"
+WIN_LOG_BORDER = "#A0A0A0"
+WIN_LOG_TIME = "#666666"
+WIN_LOG_SRC = "#0033CC"
+WIN_LOG_TEXT = "#111111"
+WIN_LOG_ERR = "#B91C1C"
+WIN_LOG_WARN = "#9A3412"
 
 
 @dataclass
@@ -70,13 +100,40 @@ class ServerConfig:
     port: int = 6969
     workspace: str = ""
     is_default: bool = False
+    server_type: str = "nodelang"
+    start_command: str = ""
+    logo_path: str = ""
 
     def display_address(self) -> str:
+        if self.port <= 0:
+            return ""
         host_disp = "localhost" if self.host in ("127.0.0.1", "::1") else self.host
         return f"{host_disp}:{self.port}"
 
+    def display_port(self) -> str:
+        return str(self.port) if self.port > 0 else ""
+
     def url(self) -> str:
         return f"http://{self.host}:{self.port}"
+
+    def effective_command(self) -> str:
+        cmd = self.start_command.strip()
+        if cmd:
+            return cmd
+        return f"nodelang server start --host {self.host} --port {self.port}"
+
+    def type_label(self) -> str:
+        return TYPE_LABELS.get(self.server_type, self.server_type.capitalize() or "Custom")
+
+    def monogram(self) -> str:
+        if self.server_type == "nodelang":
+            return "ND"
+        if self.server_type == "nodejs":
+            return "JS"
+        if self.server_type == "vite":
+            return "VT"
+        letters = "".join(ch for ch in self.name.upper() if ch.isalnum())
+        return letters[:2] or "SV"
 
 
 @dataclass
@@ -94,10 +151,13 @@ class LogEntry:
     timestamp: str
     level: str  # OK | INFO | ERR | WARN
     message: str
+    source: str = "main"
 
 
 def probe_health(host: str, port: int, timeout: float = 0.6) -> dict[str, Any] | None:
     """Query `GET /api/health` on a NodeLang Studio server, or return None."""
+    if port <= 0:
+        return None
     url = f"http://{host}:{port}/api/health"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
@@ -111,6 +171,17 @@ def probe_health(host: str, port: int, timeout: float = 0.6) -> dict[str, Any] |
     return None
 
 
+def probe_tcp_port(host: str, port: int, timeout: float = 0.35) -> bool:
+    """Return True if a TCP listener accepts connections on (host, port)."""
+    if port <= 0:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def _default_workspace() -> str:
     if (REPO_ROOT / "examples").is_dir():
         return str(REPO_ROOT)
@@ -118,17 +189,65 @@ def _default_workspace() -> str:
 
 
 def _is_port_valid(port: int) -> bool:
-    return isinstance(port, int) and 1 <= port <= 65535
+    return isinstance(port, int) and 0 <= port <= 65535
 
 
-def _short_workspace(path_str: str) -> str:
-    p = Path(path_str)
-    name = p.name or path_str
-    return name
+def _close_proc_pipes(proc: subprocess.Popen[bytes]) -> None:
+    for pipe in (proc.stdout, proc.stderr):
+        if pipe is not None:
+            try:
+                pipe.close()
+            except Exception:
+                pass
+
+
+def _kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
+    """Terminate a managed process and any spawned child processes (npm/vite/node)."""
+    if proc.poll() is not None:
+        _close_proc_pipes(proc)
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=4.0,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                check=False,
+            )
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=1.5)
+        except Exception:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+    try:
+        proc.wait(timeout=1.5)
+    except Exception:
+        pass
+    _close_proc_pipes(proc)
 
 
 class ServerManager:
-    """Headless controller managing NodeLang Studio servers and persisted configs."""
+    """Headless controller managing NodeLang and custom command-based servers."""
 
     def __init__(
         self,
@@ -146,16 +265,13 @@ class ServerManager:
         self.refresh_status()
 
     # ------------------------------------------------------------------ logs
-    def _emit_log(self, level: str, message: str) -> LogEntry:
-        entry = LogEntry(
-            timestamp=datetime.now().strftime("%H:%M:%S"),
-            level=level,
-            message=message,
-        )
+    def _emit_log(self, level: str, message: str, *, source: str = "main") -> LogEntry:
+        ts = datetime.now().strftime("%I:%M:%S %p").lstrip("0") or datetime.now().strftime("%I:%M:%S %p")
+        entry = LogEntry(timestamp=ts, level=level, message=message, source=source)
         with self._lock:
             self.logs.append(entry)
-            if len(self.logs) > 250:
-                self.logs = self.logs[-250:]
+            if len(self.logs) > 300:
+                self.logs = self.logs[-300:]
         if self._on_log is not None:
             self._on_log(entry)
         return entry
@@ -175,13 +291,19 @@ class ServerManager:
                     for item in items:
                         if not isinstance(item, dict):
                             continue
+                        s_type = str(item.get("server_type") or "nodelang").strip().lower()
+                        if s_type not in SERVER_TYPES:
+                            s_type = "custom"
                         cfg = ServerConfig(
                             id=str(item.get("id") or uuid.uuid4().hex[:8]),
                             name=str(item.get("name") or "NodeLang"),
                             host=str(item.get("host") or "127.0.0.1"),
-                            port=int(item.get("port") or 6969),
+                            port=int(item.get("port") if item.get("port") is not None else 6969),
                             workspace=str(item.get("workspace") or _default_workspace()),
                             is_default=bool(item.get("is_default", False)),
+                            server_type=s_type,
+                            start_command=str(item.get("start_command") or ""),
+                            logo_path=str(item.get("logo_path") or ""),
                         )
                         loaded.append(cfg)
                 except Exception as exc:
@@ -196,6 +318,9 @@ class ServerManager:
                         port=6969,
                         workspace=_default_workspace(),
                         is_default=True,
+                        server_type="nodelang",
+                        start_command="",
+                        logo_path="",
                     )
                 )
                 self.servers = loaded
@@ -209,7 +334,7 @@ class ServerManager:
     def save_configs(self) -> None:
         with self._lock:
             self.config_path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {"version": 1, "servers": [asdict(cfg) for cfg in self.servers]}
+            payload = {"version": 2, "servers": [asdict(cfg) for cfg in self.servers]}
             self.config_path.write_text(
                 json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
@@ -225,28 +350,55 @@ class ServerManager:
 
     def next_available_port(self, start: int = 6969) -> int:
         with self._lock:
-            used = {cfg.port for cfg in self.servers}
+            used = {cfg.port for cfg in self.servers if cfg.port > 0}
         port = start
         while port in used and port < 65535:
             port += 1
         return port
 
-    def add_server(self, name: str, host: str, port: int, workspace: str) -> ServerConfig:
+    def _validate_logo(self, logo_path: str) -> str:
+        clean = logo_path.strip()
+        if not clean:
+            return ""
+        p = Path(clean).expanduser()
+        if not p.is_file():
+            raise ValueError(f"Logo file does not exist: {clean}")
+        return str(p.resolve())
+
+    def add_server(
+        self,
+        name: str,
+        host: str,
+        port: int,
+        workspace: str,
+        *,
+        server_type: str = "nodelang",
+        start_command: str = "",
+        logo_path: str = "",
+    ) -> ServerConfig:
         clean_name = name.strip()
         clean_host = host.strip() or "127.0.0.1"
         clean_ws = workspace.strip() or _default_workspace()
+        clean_type = server_type.strip().lower() or "custom"
+        if clean_type not in SERVER_TYPES:
+            clean_type = "custom"
+        clean_cmd = start_command.strip()
         if not clean_name:
             raise ValueError("Server name cannot be empty.")
         if not _is_port_valid(port):
-            raise ValueError("Port must be an integer between 1 and 65535.")
+            raise ValueError("Port must be an integer between 0 and 65535 (0 = no port).")
+        if clean_type != "nodelang" and not clean_cmd:
+            raise ValueError("Start command is required for Node.js, Vite.js, and custom servers.")
         ws_path = Path(clean_ws).expanduser()
         if not ws_path.is_dir():
             raise ValueError(f"Workspace directory does not exist: {clean_ws}")
+        clean_logo = self._validate_logo(logo_path)
 
         with self._lock:
-            for existing in self.servers:
-                if existing.host == clean_host and existing.port == port:
-                    raise ValueError(f"A server is already configured on {clean_host}:{port}.")
+            if port > 0:
+                for existing in self.servers:
+                    if existing.host == clean_host and existing.port == port:
+                        raise ValueError(f"A server is already configured on {clean_host}:{port}.")
             cfg = ServerConfig(
                 id=uuid.uuid4().hex[:8],
                 name=clean_name,
@@ -254,12 +406,15 @@ class ServerManager:
                 port=port,
                 workspace=str(ws_path.resolve()),
                 is_default=False,
+                server_type=clean_type,
+                start_command=clean_cmd,
+                logo_path=clean_logo,
             )
             self.servers.append(cfg)
             self.statuses[cfg.id] = ServerStatus()
             self.save_configs()
 
-        self._emit_log("INFO", f"{cfg.name} ({cfg.display_address()}) registered (Stopped)")
+        self._emit_log("INFO", f"Registered module ({cfg.display_address() or 'no port'})", source=cfg.name)
         return cfg
 
     def update_server(
@@ -270,6 +425,9 @@ class ServerManager:
         host: str | None = None,
         port: int | None = None,
         workspace: str | None = None,
+        server_type: str | None = None,
+        start_command: str | None = None,
+        logo_path: str | None = None,
     ) -> ServerConfig:
         with self._lock:
             cfg = self.get_server(server_id)
@@ -279,24 +437,36 @@ class ServerManager:
             new_host = cfg.host if host is None else (host.strip() or "127.0.0.1")
             new_port = cfg.port if port is None else int(port)
             new_ws = cfg.workspace if workspace is None else workspace.strip()
+            new_type = cfg.server_type if server_type is None else (server_type.strip().lower() or "custom")
+            if new_type not in SERVER_TYPES:
+                new_type = "custom"
+            new_cmd = cfg.start_command if start_command is None else start_command.strip()
+            new_logo = cfg.logo_path if logo_path is None else self._validate_logo(logo_path)
+
             if not new_name:
                 raise ValueError("Server name cannot be empty.")
             if not _is_port_valid(new_port):
-                raise ValueError("Port must be an integer between 1 and 65535.")
+                raise ValueError("Port must be an integer between 0 and 65535 (0 = no port).")
+            if new_type != "nodelang" and not new_cmd:
+                raise ValueError("Start command is required for Node.js, Vite.js, and custom servers.")
             ws_path = Path(new_ws).expanduser()
             if not ws_path.is_dir():
                 raise ValueError(f"Workspace directory does not exist: {new_ws}")
-            for other in self.servers:
-                if other.id != server_id and other.host == new_host and other.port == new_port:
-                    raise ValueError(f"Another server is already using {new_host}:{new_port}.")
+            if new_port > 0:
+                for other in self.servers:
+                    if other.id != server_id and other.host == new_host and other.port == new_port:
+                        raise ValueError(f"Another server is already using {new_host}:{new_port}.")
 
             cfg.name = new_name
             cfg.host = new_host
             cfg.port = new_port
             cfg.workspace = str(ws_path.resolve())
+            cfg.server_type = new_type
+            cfg.start_command = new_cmd
+            cfg.logo_path = new_logo
             self.save_configs()
 
-        self._emit_log("INFO", f"Updated {cfg.name} ({cfg.display_address()})")
+        self._emit_log("INFO", f"Configuration updated ({cfg.display_address() or 'no port'})", source=cfg.name)
         return cfg
 
     def remove_server(self, server_id: str) -> bool:
@@ -304,46 +474,79 @@ class ServerManager:
         if cfg is None:
             return False
         st = self.statuses.get(server_id)
-        if st and st.running:
+        if (st and st.running) or server_id in self._procs:
             self.stop_server(server_id)
         with self._lock:
             self.servers = [s for s in self.servers if s.id != server_id]
             self.statuses.pop(server_id, None)
             self._procs.pop(server_id, None)
             self.save_configs()
-        self._emit_log("INFO", f"Removed {cfg.name} ({cfg.display_address()})")
+        self._emit_log("INFO", "Module removed", source=cfg.name)
         return True
 
     # ------------------------------------------------------------ lifecycle
     def _cleanup_exited_proc(self, server_id: str) -> subprocess.Popen[bytes] | None:
         proc = self._procs.get(server_id)
         if proc is not None and proc.poll() is not None:
-            if proc.stderr is not None:
-                try:
-                    proc.stderr.close()
-                except Exception:
-                    pass
+            _close_proc_pipes(proc)
             self._procs.pop(server_id, None)
             return None
         return proc
+
+    def _is_builtin_nodelang(self, cfg: ServerConfig) -> bool:
+        return cfg.server_type == "nodelang" and not cfg.start_command.strip()
+
+    def _stream_output(self, cfg_name: str, proc: subprocess.Popen[bytes]) -> None:
+        stream = proc.stdout
+        if stream is None:
+            return
+        try:
+            for raw in iter(stream.readline, b""):
+                line = raw.decode("utf-8", errors="replace").strip()
+                if line:
+                    self._emit_log("INFO", line[:240], source=cfg_name)
+        except Exception:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
 
     def refresh_status(self, server_id: str | None = None) -> dict[str, ServerStatus]:
         with self._lock:
             targets = [c for c in self.servers if server_id is None or c.id == server_id]
         for cfg in targets:
-            health = probe_health(cfg.host, cfg.port, timeout=0.5)
-            with self._lock:
-                proc = self._cleanup_exited_proc(cfg.id)
-                cur = self.statuses.setdefault(cfg.id, ServerStatus())
-                if health is not None:
-                    cur.running = True
-                    cur.pid = int(health["pid"]) if health.get("pid") else (proc.pid if proc else None)
-                    cur.state = "running"
-                    cur.managed = proc is not None
-                    cur.version = str(health.get("version") or "")
-                    cur.last_error = ""
-                else:
-                    if cur.state not in ("starting", "restarting"):
+            if self._is_builtin_nodelang(cfg):
+                health = probe_health(cfg.host, cfg.port, timeout=0.5)
+                with self._lock:
+                    proc = self._cleanup_exited_proc(cfg.id)
+                    cur = self.statuses.setdefault(cfg.id, ServerStatus())
+                    if health is not None:
+                        cur.running = True
+                        cur.pid = int(health["pid"]) if health.get("pid") else (proc.pid if proc else None)
+                        cur.state = "running"
+                        cur.managed = proc is not None
+                        cur.version = str(health.get("version") or "")
+                        cur.last_error = ""
+                    elif cur.state not in ("starting", "restarting"):
+                        cur.running = False
+                        cur.pid = None
+                        cur.state = "stopped"
+                        cur.managed = False
+            else:
+                port_open = cfg.port > 0 and probe_tcp_port(cfg.host, cfg.port, timeout=0.25)
+                with self._lock:
+                    proc = self._cleanup_exited_proc(cfg.id)
+                    cur = self.statuses.setdefault(cfg.id, ServerStatus())
+                    if proc is not None or port_open:
+                        cur.running = True
+                        cur.pid = proc.pid if proc is not None else cur.pid
+                        if cur.state not in ("starting", "restarting", "stopping"):
+                            cur.state = "running"
+                        cur.managed = proc is not None
+                        cur.last_error = ""
+                    elif cur.state not in ("starting", "restarting"):
                         cur.running = False
                         cur.pid = None
                         cur.state = "stopped"
@@ -351,11 +554,16 @@ class ServerManager:
         with self._lock:
             return dict(self.statuses)
 
-    def start_server(self, server_id: str, timeout: float = 6.0) -> tuple[bool, str]:
+    def start_server(self, server_id: str, timeout: float = 8.0) -> tuple[bool, str]:
         cfg = self.get_server(server_id)
         if cfg is None:
             return False, f"Server not found: {server_id}"
+        self._emit_log("INFO", f"Attempting to start {cfg.name} app...", source=cfg.name)
+        if self._is_builtin_nodelang(cfg):
+            return self._start_builtin_nodelang(cfg, timeout=timeout)
+        return self._start_custom_command(cfg, timeout=timeout)
 
+    def _start_builtin_nodelang(self, cfg: ServerConfig, timeout: float = 8.0) -> tuple[bool, str]:
         health = probe_health(cfg.host, cfg.port, timeout=0.4)
         if health is not None:
             with self._lock:
@@ -363,8 +571,8 @@ class ServerManager:
                 st.running = True
                 st.pid = int(health["pid"]) if health.get("pid") else st.pid
                 st.state = "running"
-            msg = f"{cfg.name} is already running on {cfg.url()}"
-            self._emit_log("INFO", msg)
+            msg = f"Status change detected: running (port {cfg.port})"
+            self._emit_log("OK", msg, source=cfg.name)
             return True, msg
 
         with self._lock:
@@ -403,8 +611,8 @@ class ServerManager:
                 st.running = False
                 st.state = "error"
                 st.last_error = str(exc)
-            msg = f"Failed to spawn {cfg.name}: {exc}"
-            self._emit_log("ERR", msg)
+            msg = f"Error: failed to start ({exc})"
+            self._emit_log("ERR", msg, source=cfg.name)
             return False, msg
 
         with self._lock:
@@ -419,6 +627,7 @@ class ServerManager:
                         err_text = proc.stderr.read().decode("utf-8", errors="replace").strip()
                     except Exception:
                         pass
+                _close_proc_pipes(proc)
                 with self._lock:
                     self._procs.pop(cfg.id, None)
                     st = self.statuses.setdefault(cfg.id, ServerStatus())
@@ -426,8 +635,8 @@ class ServerManager:
                     st.pid = None
                     st.state = "error"
                     st.last_error = err_text or f"Exited with code {proc.returncode}"
-                msg = f"{cfg.name} failed to start: {st.last_error}"
-                self._emit_log("ERR", msg)
+                msg = f"Error: {st.last_error}"
+                self._emit_log("ERR", msg, source=cfg.name)
                 return False, msg
 
             health = probe_health(cfg.host, cfg.port, timeout=0.35)
@@ -441,21 +650,106 @@ class ServerManager:
                     st.managed = True
                     st.version = str(health.get("version") or "")
                     st.last_error = ""
-                msg = f"{cfg.name} started on {cfg.url()} (PID {pid})"
-                self._emit_log("OK", msg)
+                msg = f"Status change detected: running (PID {pid}, port {cfg.port})"
+                self._emit_log("OK", msg, source=cfg.name)
                 return True, msg
             time.sleep(0.15)
 
-        # Timed out waiting for /api/health
         with self._lock:
             st = self.statuses.setdefault(cfg.id, ServerStatus())
             st.running = False
             st.state = "error"
             st.last_error = f"Timed out after {timeout:.1f}s waiting for {cfg.url()}"
-        self.stop_server(server_id, timeout=1.5)
-        msg = f"{cfg.name} start timed out on {cfg.url()}"
-        self._emit_log("ERR", msg)
+        self.stop_server(cfg.id, timeout=1.5)
+        msg = f"Error: start timed out on {cfg.url()}"
+        self._emit_log("ERR", msg, source=cfg.name)
         return False, msg
+
+    def _start_custom_command(self, cfg: ServerConfig, timeout: float = 8.0) -> tuple[bool, str]:
+        with self._lock:
+            existing = self._cleanup_exited_proc(cfg.id)
+            if existing is not None:
+                msg = f"Status change detected: running (PID {existing.pid})"
+                self._emit_log("OK", msg, source=cfg.name)
+                return True, msg
+            st = self.statuses.setdefault(cfg.id, ServerStatus())
+            st.state = "starting"
+            st.last_error = ""
+
+        kwargs: dict[str, Any] = {
+            "shell": True,
+            "cwd": cfg.workspace,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.STDOUT,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        else:
+            kwargs["start_new_session"] = True
+
+        try:
+            proc = subprocess.Popen(cfg.start_command, **kwargs)
+        except Exception as exc:
+            with self._lock:
+                st = self.statuses.setdefault(cfg.id, ServerStatus())
+                st.running = False
+                st.state = "error"
+                st.last_error = str(exc)
+            msg = f"Error: failed to start ({exc})"
+            self._emit_log("ERR", msg, source=cfg.name)
+            return False, msg
+
+        with self._lock:
+            self._procs[cfg.id] = proc
+
+        threading.Thread(target=self._stream_output, args=(cfg.name, proc), daemon=True).start()
+
+        started_at = time.monotonic()
+        deadline = started_at + timeout
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                _close_proc_pipes(proc)
+                with self._lock:
+                    self._procs.pop(cfg.id, None)
+                    st = self.statuses.setdefault(cfg.id, ServerStatus())
+                    st.running = False
+                    st.pid = None
+                    st.state = "error"
+                    st.last_error = f"Command exited with code {proc.returncode}"
+                msg = f"Error: command exited immediately (code {proc.returncode})"
+                self._emit_log("ERR", msg, source=cfg.name)
+                return False, msg
+
+            if cfg.port > 0 and probe_tcp_port(cfg.host, cfg.port, timeout=0.25):
+                with self._lock:
+                    st = self.statuses.setdefault(cfg.id, ServerStatus())
+                    st.running = True
+                    st.pid = proc.pid
+                    st.state = "running"
+                    st.managed = True
+                    st.last_error = ""
+                msg = f"Status change detected: running (PID {proc.pid}, port {cfg.port})"
+                self._emit_log("OK", msg, source=cfg.name)
+                return True, msg
+
+            if time.monotonic() - started_at >= 1.2 and cfg.port <= 0:
+                break
+            time.sleep(0.15)
+
+        if proc.poll() is None:
+            with self._lock:
+                st = self.statuses.setdefault(cfg.id, ServerStatus())
+                st.running = True
+                st.pid = proc.pid
+                st.state = "running"
+                st.managed = True
+                st.last_error = ""
+            msg = f"Status change detected: running (PID {proc.pid})"
+            self._emit_log("OK", msg, source=cfg.name)
+            return True, msg
+
+        return False, f"{cfg.name} failed to start"
 
     def stop_server(self, server_id: str, timeout: float = 4.0) -> tuple[bool, str]:
         cfg = self.get_server(server_id)
@@ -468,32 +762,25 @@ class ServerManager:
             if was_running:
                 st.state = "stopping"
 
-        try:
-            req = urllib.request.Request(f"{cfg.url()}/api/shutdown", method="POST", data=b"{}")
-            with urllib.request.urlopen(req, timeout=1.5):
+        if self._is_builtin_nodelang(cfg):
+            try:
+                req = urllib.request.Request(f"{cfg.url()}/api/shutdown", method="POST", data=b"{}")
+                with urllib.request.urlopen(req, timeout=1.5):
+                    pass
+            except Exception:
                 pass
-        except Exception:
-            pass
-
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            with self._lock:
-                proc = self._cleanup_exited_proc(cfg.id)
-            if proc is None and probe_health(cfg.host, cfg.port, timeout=0.25) is None:
-                break
-            time.sleep(0.12)
+            deadline = time.monotonic() + min(timeout, 2.5)
+            while time.monotonic() < deadline:
+                with self._lock:
+                    proc = self._cleanup_exited_proc(cfg.id)
+                if proc is None and probe_health(cfg.host, cfg.port, timeout=0.25) is None:
+                    break
+                time.sleep(0.12)
 
         with self._lock:
             proc = self._cleanup_exited_proc(cfg.id)
             if proc is not None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=1.5)
-                except Exception:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
+                _kill_process_tree(proc)
                 self._procs.pop(cfg.id, None)
             st = self.statuses.setdefault(cfg.id, ServerStatus())
             st.running = False
@@ -501,20 +788,20 @@ class ServerManager:
             st.state = "stopped"
             st.managed = False
 
-        msg = f"{cfg.name} stopped ({cfg.display_address()})"
-        self._emit_log("INFO", msg)
+        msg = "Status change detected: stopped"
+        self._emit_log("INFO", msg, source=cfg.name)
         return True, msg
 
-    def restart_server(self, server_id: str, timeout: float = 6.0) -> tuple[bool, str]:
+    def restart_server(self, server_id: str, timeout: float = 8.0) -> tuple[bool, str]:
         cfg = self.get_server(server_id)
         if cfg is None:
             return False, f"Server not found: {server_id}"
         with self._lock:
             st = self.statuses.setdefault(cfg.id, ServerStatus())
             st.state = "restarting"
-        self._emit_log("INFO", f"Restarting {cfg.name} ({cfg.display_address()})...")
+        self._emit_log("INFO", f"Restarting {cfg.name}...", source=cfg.name)
         self.stop_server(server_id, timeout=4.0)
-        time.sleep(0.15)
+        time.sleep(0.2)
         return self.start_server(server_id, timeout=timeout)
 
     def start_all(self) -> None:
@@ -545,69 +832,100 @@ class ServerManager:
         cfg = self.get_server(server_id)
         if cfg is None:
             raise KeyError(f"Server not found: {server_id}")
+        if cfg.port <= 0:
+            raise ValueError(f"{cfg.name} has no port configured.")
         url = cfg.url()
         webbrowser.open(url)
-        self._emit_log("INFO", f"Opened {cfg.name} Studio in browser: {url}")
+        self._emit_log("INFO", f"Opened {url}", source=cfg.name)
         return url
+
+    def open_explorer(self, workspace: str | Path | None = None) -> Path:
+        target = Path(workspace) if workspace else Path(_default_workspace())
+        if not target.exists():
+            target = Path.cwd()
+        if os.name == "nt":
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target)])
+        self._emit_log("INFO", f"Opened Explorer: {target}", source="main")
+        return target
+
+    def open_shell(self, workspace: str | Path | None = None) -> Path:
+        target = Path(workspace) if workspace else Path(_default_workspace())
+        if not target.exists():
+            target = Path.cwd()
+        if os.name == "nt":
+            subprocess.Popen(["cmd", "/K", f'cd /d "{target}"'], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-a", "Terminal", str(target)])
+        else:
+            subprocess.Popen(["x-terminal-emulator", "--working-directory", str(target)])
+        self._emit_log("INFO", f"Opened Shell: {target}", source="main")
+        return target
 
 
 # ------------------------------------------------------------------ Tkinter GUI
-def _load_logo_photo(tk_mod: Any, size_hint: int = 32) -> Any:
-    """Load `logo/node-lang.png` via pure-stdlib Tk PhotoImage with subsampling."""
-    if not REPO_LOGO.is_file():
+def _load_logo_photo(tk_mod: Any, path: Path | str | None, size_hint: int = 24) -> Any:
+    """Load a PNG/GIF/PPM image via stdlib Tk PhotoImage with subsampling."""
+    if not path:
+        return None
+    p = Path(path)
+    if not p.is_file():
         return None
     try:
-        full = tk_mod.PhotoImage(file=str(REPO_LOGO))
+        full = tk_mod.PhotoImage(file=str(p))
         factor = max(1, round(max(full.width(), full.height()) / max(1, size_hint)))
         return full.subsample(factor, factor) if factor > 1 else full
     except Exception:
         return None
 
 
-def _make_flat_button(
+def _panel_button(
     tk_mod: Any,
     parent: Any,
     text: str,
     command: Callable[[], None],
     *,
-    bg: str,
-    fg: str,
-    hover_bg: str | None = None,
-    border_color: str | None = None,
-    font: tuple[Any, ...] = ("Segoe UI", 9, "bold"),
-    padx: int = 12,
-    pady: int = 6,
+    width: int | None = None,
     state: str = "normal",
-    cursor: str = "hand2",
+    pady: int = 3,
+    padx: int = 8,
+    font: tuple[Any, ...] = ("Segoe UI", 9),
 ) -> Any:
+    """Uniform classic XAMPP-style crisp white-gray bordered button."""
+    is_enabled = state == "normal"
     btn = tk_mod.Button(
         parent,
         text=text,
         command=command,
-        bg=bg,
-        fg=fg,
-        activebackground=hover_bg or bg,
-        activeforeground=fg,
-        disabledforeground=COLOR_DISABLED_FG,
-        relief="solid" if border_color else "flat",
-        bd=1 if border_color else 0,
-        highlightthickness=0,
+        bg=WIN_BTN if is_enabled else WIN_BTN_DISABLED,
+        fg=WIN_TEXT if is_enabled else WIN_DISABLED_FG,
+        activebackground=WIN_BTN_HOVER,
+        activeforeground=WIN_TEXT,
+        disabledforeground=WIN_DISABLED_FG,
+        relief="solid",
+        bd=0,
+        highlightthickness=1,
+        highlightbackground=WIN_BTN_BORDER if is_enabled else WIN_BTN_DISABLED_BORDER,
+        highlightcolor=WIN_BTN_BORDER,
         font=font,
         padx=padx,
         pady=pady,
-        cursor=cursor if state == "normal" else "arrow",
         state=state,
+        cursor="arrow",
     )
-    if border_color:
-        btn.configure(highlightbackground=border_color, highlightcolor=border_color, highlightthickness=1, bd=0)
-    if hover_bg and state == "normal":
-        btn.bind("<Enter>", lambda _e: btn.configure(bg=hover_bg) if str(btn["state"]) == "normal" else None)
-        btn.bind("<Leave>", lambda _e: btn.configure(bg=bg) if str(btn["state"]) == "normal" else None)
+    if width is not None:
+        btn.configure(width=width)
+    if is_enabled:
+        btn.bind("<Enter>", lambda _e: btn.configure(bg=WIN_BTN_HOVER) if str(btn["state"]) == "normal" else None)
+        btn.bind("<Leave>", lambda _e: btn.configure(bg=WIN_BTN) if str(btn["state"]) == "normal" else None)
     return btn
 
 
 class SRCApp:
-    """Tkinter desktop UI matching the polished `src/src.figcraft` layout."""
+    """Classic XAMPP Control Panel style UI for universal Server Resource Control."""
 
     def __init__(self, root: Any, manager: ServerManager | None = None) -> None:
         import tkinter as tk
@@ -620,26 +938,41 @@ class SRCApp:
         self._closing = False
         self._poll_job: str | None = None
         self._busy_ids: set[str] = set()
+        self._logo_cache: dict[tuple[str, int], Any] = {}
 
         self.manager = manager or ServerManager(on_log=self._schedule_log_append)
         if manager is not None:
             self.manager._on_log = self._schedule_log_append
 
-        self._logo_header = _load_logo_photo(tk, 28)
-        self._logo_card = _load_logo_photo(tk, 32)
-        self._logo_icon = _load_logo_photo(tk, 48)
+        self._logo_header = self._get_logo(str(REPO_LOGO), 30)
+        self._logo_icon = self._get_logo(str(REPO_LOGO), 40)
 
         self._configure_window()
         self._build_layout()
         self._seed_initial_logs()
-        self._render_cards()
-        self._schedule_poll(300)
+        self._render_rows()
+        self._schedule_poll(400)
+
+    def _get_logo(self, path_str: str, size_hint: int) -> Any:
+        key = (path_str, size_hint)
+        if key not in self._logo_cache:
+            self._logo_cache[key] = _load_logo_photo(self.tk, path_str, size_hint)
+        return self._logo_cache[key]
+
+    def _resolve_server_logo(self, cfg: ServerConfig, size_hint: int = 22) -> Any:
+        if cfg.logo_path:
+            img = self._get_logo(cfg.logo_path, size_hint)
+            if img is not None:
+                return img
+        if cfg.server_type == "nodelang":
+            return self._get_logo(str(REPO_LOGO), size_hint)
+        return None
 
     def _configure_window(self) -> None:
-        self.root.title("NodeLang — Server Resource Control")
-        self.root.geometry("780x540")
-        self.root.minsize(680, 440)
-        self.root.configure(bg=COLOR_BG)
+        self.root.title(f"Server Resource Control v{__version__}")
+        self.root.geometry("792x496")
+        self.root.minsize(720, 420)
+        self.root.configure(bg=WIN_BG)
         if self._logo_icon is not None:
             try:
                 self.root.iconphoto(True, self._logo_icon)
@@ -650,188 +983,140 @@ class SRCApp:
     def _build_layout(self) -> None:
         tk = self.tk
 
-        # ── Header Bar ──────────────────────────────────────────────────
-        header = tk.Frame(self.root, bg=COLOR_SURFACE, height=68, padx=24, pady=14)
+        # ── Top Header (logo + title on classic #F0F0F0) ────────────────
+        header = tk.Frame(self.root, bg=WIN_BG, padx=14, pady=8)
         header.pack(fill="x", side="top")
-        header.pack_propagate(False)
 
-        brand = tk.Frame(header, bg=COLOR_SURFACE)
-        brand.pack(side="left", fill="y")
-
-        logo_box = tk.Frame(
-            brand,
-            bg=COLOR_ORANGE_TINT,
+        icon_box = tk.Frame(
+            header,
+            bg=WIN_WHITE,
             width=38,
             height=38,
-            highlightbackground="#FED7AA",
+            highlightbackground=WIN_GROUP_BORDER,
             highlightthickness=1,
         )
-        logo_box.pack(side="left", padx=(0, 12))
-        logo_box.pack_propagate(False)
+        icon_box.pack(side="left", padx=(0, 12))
+        icon_box.pack_propagate(False)
         if self._logo_header is not None:
-            tk.Label(logo_box, image=self._logo_header, bg=COLOR_ORANGE_TINT).place(relx=0.5, rely=0.5, anchor="center")
+            tk.Label(icon_box, image=self._logo_header, bg=WIN_WHITE).place(relx=0.5, rely=0.5, anchor="center")
         else:
-            tk.Label(logo_box, text="N", font=("Segoe UI", 14, "bold"), bg=COLOR_ORANGE_TINT, fg=COLOR_ORANGE).place(
+            tk.Label(icon_box, text="N", font=("Segoe UI", 14, "bold"), bg=WIN_WHITE, fg=WIN_TEXT).place(
                 relx=0.5, rely=0.5, anchor="center"
             )
 
-        title_col = tk.Frame(brand, bg=COLOR_SURFACE)
-        title_col.pack(side="left")
         tk.Label(
-            title_col,
-            text="Server Resource Control",
-            font=("Segoe UI", 14, "bold"),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-            anchor="w",
-        ).pack(anchor="w")
-        tk.Label(
-            title_col,
-            text=f"NodeLang v{__version__} • One-Click Local Server Manager",
-            font=("Segoe UI", 9),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT_SUB,
-            anchor="w",
-        ).pack(anchor="w")
-
-        _make_flat_button(
-            tk,
             header,
-            "+  Add Server",
-            self._open_add_dialog,
-            bg=COLOR_AMBER,
-            fg=COLOR_TEXT,
-            hover_bg=COLOR_AMBER_HOVER,
-            font=("Segoe UI", 9, "bold"),
-            padx=14,
-            pady=7,
-        ).pack(side="right", pady=2)
-
-        tk.Frame(self.root, bg=COLOR_BORDER, height=1).pack(fill="x", side="top")
-
-        # ── Status & Bulk Controls Strip ────────────────────────────────
-        strip = tk.Frame(self.root, bg=COLOR_BG, padx=24, pady=12)
-        strip.pack(fill="x", side="top")
-
-        pills = tk.Frame(strip, bg=COLOR_BG)
-        pills.pack(side="left")
-        self.lbl_running_pill = tk.Label(
-            pills,
-            text="● 0 Running",
-            font=("Segoe UI", 9, "bold"),
-            bg=COLOR_GREEN_BG,
-            fg=COLOR_GREEN_TEXT,
-            padx=10,
-            pady=4,
-        )
-        self.lbl_running_pill.pack(side="left", padx=(0, 8))
-
-        self.lbl_stopped_pill = tk.Label(
-            pills,
-            text="● 0 Stopped",
-            font=("Segoe UI", 9, "bold"),
-            bg=COLOR_BORDER,
-            fg=COLOR_STOPPED_TEXT,
-            padx=10,
-            pady=4,
-        )
-        self.lbl_stopped_pill.pack(side="left")
-
-        bulk = tk.Frame(strip, bg=COLOR_BG)
-        bulk.pack(side="right")
-        _make_flat_button(
-            tk,
-            bulk,
-            "Start All",
-            lambda: self._run_async(None, self.manager.start_all),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-            hover_bg="#F8FAFC",
-            border_color=COLOR_BORDER_STRONG,
-            font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=4,
-        ).pack(side="left", padx=(0, 6))
-        _make_flat_button(
-            tk,
-            bulk,
-            "Stop All",
-            lambda: self._run_async(None, self.manager.stop_all),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-            hover_bg="#F8FAFC",
-            border_color=COLOR_BORDER_STRONG,
-            font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=4,
-        ).pack(side="left", padx=(0, 6))
-        _make_flat_button(
-            tk,
-            bulk,
-            "↻ Refresh",
-            self._manual_refresh,
-            bg=COLOR_SURFACE,
-            fg=COLOR_STOPPED_TEXT,
-            hover_bg="#F8FAFC",
-            border_color=COLOR_BORDER_STRONG,
-            font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=4,
+            text=f"Server Resource Control v{__version__}",
+            font=("Segoe UI", 14),
+            bg=WIN_BG,
+            fg=WIN_TEXT,
         ).pack(side="left")
 
-        # ── Activity Log Footer (packed before list so it stays docked) ─
-        footer = tk.Frame(self.root, bg=COLOR_BG, padx=24, pady=16)
-        footer.pack(fill="x", side="bottom")
+        # ── Bottom White Sunken Log Panel ───────────────────────────────
+        log_wrap = tk.Frame(self.root, bg=WIN_BG, padx=12, pady=10)
+        log_wrap.pack(fill="x", side="bottom")
 
-        log_box = tk.Frame(footer, bg=COLOR_LOG_BG, padx=14, pady=10, height=130)
+        log_box = tk.Frame(
+            log_wrap,
+            bg=WIN_LOG_BG,
+            highlightbackground=WIN_LOG_BORDER,
+            highlightthickness=1,
+            relief="sunken",
+            bd=1,
+        )
         log_box.pack(fill="x")
-        log_box.pack_propagate(False)
-
-        log_top = tk.Frame(log_box, bg=COLOR_LOG_BG)
-        log_top.pack(fill="x", pady=(0, 6))
-        tk.Label(
-            log_top,
-            text="ACTIVITY LOG",
-            font=("Segoe UI", 8, "bold"),
-            bg=COLOR_LOG_BG,
-            fg=COLOR_LOG_MUTED,
-        ).pack(side="left")
-        clear_btn = tk.Label(
-            log_top,
-            text="Clear",
-            font=("Segoe UI", 8),
-            bg=COLOR_LOG_BG,
-            fg=COLOR_LOG_MUTED,
-            cursor="hand2",
-        )
-        clear_btn.pack(side="right")
-        clear_btn.bind("<Button-1>", lambda _e: self._clear_logs())
 
         self.log_text = tk.Text(
             log_box,
-            bg=COLOR_LOG_BG,
-            fg=COLOR_LOG_INFO,
-            font=("Consolas", 9),
+            bg=WIN_LOG_BG,
+            fg=WIN_LOG_TEXT,
+            font=("Segoe UI", 9),
             bd=0,
             highlightthickness=0,
             wrap="word",
             state="disabled",
-            height=5,
+            height=7,
+            padx=6,
+            pady=4,
         )
-        self.log_text.pack(fill="both", expand=True)
-        self.log_text.tag_configure("OK", foreground=COLOR_LOG_OK)
-        self.log_text.tag_configure("ERR", foreground=COLOR_LOG_ERR)
-        self.log_text.tag_configure("WARN", foreground=COLOR_AMBER)
-        self.log_text.tag_configure("INFO", foreground=COLOR_LOG_INFO)
-        self.log_text.tag_configure("TIME", foreground=COLOR_LOG_MUTED)
+        log_scroll = tk.Scrollbar(log_box, orient="vertical", command=self.log_text.yview)
+        self.log_text.configure(yscrollcommand=log_scroll.set)
+        self.log_text.pack(side="left", fill="both", expand=True)
+        log_scroll.pack(side="right", fill="y")
 
-        # ── Scrollable Server Cards Container ───────────────────────────
-        list_outer = tk.Frame(self.root, bg=COLOR_BG, padx=24)
-        list_outer.pack(fill="both", expand=True, side="top")
+        self.log_text.tag_configure("TIME", foreground=WIN_LOG_TIME)
+        self.log_text.tag_configure("SRC", foreground=WIN_LOG_SRC)
+        self.log_text.tag_configure("INFO", foreground=WIN_LOG_TEXT)
+        self.log_text.tag_configure("OK", foreground=WIN_LOG_TEXT)
+        self.log_text.tag_configure("ERR", foreground=WIN_LOG_ERR)
+        self.log_text.tag_configure("WARN", foreground=WIN_LOG_WARN)
 
-        self.canvas = tk.Canvas(list_outer, bg=COLOR_BG, bd=0, highlightthickness=0)
-        self.scrollbar = tk.Scrollbar(list_outer, orient="vertical", command=self.canvas.yview)
-        self.cards_frame = tk.Frame(self.canvas, bg=COLOR_BG)
+        # ── Center Split: Modules GroupBox (left) + Utility Sidebar (right) ─
+        center = tk.Frame(self.root, bg=WIN_BG, padx=12, pady=0)
+        center.pack(fill="both", expand=True, side="top")
+
+        # Right vertical utility sidebar
+        sidebar = tk.Frame(center, bg=WIN_BG, width=120)
+        sidebar.pack(side="right", fill="y", padx=(10, 0), pady=(14, 0))
+        sidebar.pack_propagate(False)
+
+        sidebar_buttons = [
+            ("+ Add Server", self._open_add_dialog),
+            ("Start All", lambda: self._run_async(None, self.manager.start_all)),
+            ("Stop All", lambda: self._run_async(None, self.manager.stop_all)),
+            ("Refresh", self._manual_refresh),
+            ("Explorer", lambda: self.manager.open_explorer(self._active_workspace())),
+            ("Shell", lambda: self.manager.open_shell(self._active_workspace())),
+            ("Clear Logs", self._clear_logs),
+            ("Quit", self._on_close),
+        ]
+        for label, cb in sidebar_buttons:
+            _panel_button(tk, sidebar, label, cb, pady=4).pack(fill="x", pady=(0, 5))
+
+        # Left Modules GroupBox
+        group = tk.LabelFrame(
+            center,
+            text="Modules",
+            font=("Segoe UI", 9),
+            bg=WIN_BG,
+            fg=WIN_TEXT,
+            bd=1,
+            relief="groove",
+        )
+        group.pack(side="left", fill="both", expand=True)
+
+        # Column headers
+        hdr = tk.Frame(group, bg=WIN_BG, height=26)
+        hdr.pack(fill="x", side="top", padx=6, pady=(2, 0))
+        hdr.pack_propagate(False)
+        tk.Label(hdr, text="Logo", font=("Segoe UI", 9, "bold"), bg=WIN_BG, fg=WIN_TEXT, width=5, anchor="center").pack(
+            side="left", padx=(2, 4)
+        )
+        tk.Label(hdr, text="Module", font=("Segoe UI", 9, "bold"), bg=WIN_BG, fg=WIN_TEXT, width=15, anchor="center").pack(
+            side="left", padx=(0, 4)
+        )
+        tk.Label(hdr, text="PID(s)", font=("Segoe UI", 9, "bold"), bg=WIN_BG, fg=WIN_TEXT, width=8, anchor="center").pack(
+            side="left", padx=(0, 4)
+        )
+        tk.Label(hdr, text="Port(s)", font=("Segoe UI", 9, "bold"), bg=WIN_BG, fg=WIN_TEXT, width=7, anchor="center").pack(
+            side="left", padx=(0, 6)
+        )
+        tk.Label(hdr, text="Actions", font=("Segoe UI", 9, "bold"), bg=WIN_BG, fg=WIN_TEXT, anchor="w").pack(
+            side="left", padx=(4, 0)
+        )
+
+        # Scrollable white table surface
+        table_wrap = tk.Frame(
+            group,
+            bg=WIN_WHITE,
+            highlightbackground=WIN_GROUP_BORDER,
+            highlightthickness=1,
+        )
+        table_wrap.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+
+        self.canvas = tk.Canvas(table_wrap, bg=WIN_WHITE, bd=0, highlightthickness=0)
+        self.scrollbar = tk.Scrollbar(table_wrap, orient="vertical", command=self.canvas.yview)
+        self.cards_frame = tk.Frame(self.canvas, bg=WIN_WHITE)
         self.cards_frame.bind(
             "<Configure>",
             lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
@@ -845,11 +1130,18 @@ class SRCApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         self.scrollbar.pack(side="right", fill="y")
 
+    def _active_workspace(self) -> str:
+        if self.manager.servers:
+            return self.manager.servers[0].workspace
+        return _default_workspace()
+
     def _seed_initial_logs(self) -> None:
         if not self.manager.logs:
+            self.manager._emit_log("INFO", "Control Panel Ready", source="main")
             self.manager._emit_log(
                 "INFO",
-                f"SRC ready — {len(self.manager.servers)} server(s) configured ({self.manager.config_path})",
+                f"Loaded {len(self.manager.servers)} module(s) from {self.manager.config_path}",
+                source="main",
             )
         else:
             for entry in self.manager.logs:
@@ -867,9 +1159,10 @@ class SRCApp:
         if self._closing:
             return
         self.log_text.configure(state="normal")
-        self.log_text.insert("end", f"[{entry.timestamp}] ", "TIME")
-        self.log_text.insert("end", f"[{entry.level:<4}] ", entry.level)
-        self.log_text.insert("end", f"{entry.message}\n", entry.level if entry.level in ("OK", "ERR") else "INFO")
+        self.log_text.insert("end", f"{entry.timestamp}  ", "TIME")
+        self.log_text.insert("end", f"[{entry.source}]  ", "SRC")
+        tag = entry.level if entry.level in ("ERR", "WARN") else "INFO"
+        self.log_text.insert("end", f"{entry.message}\n", tag)
         self.log_text.see("end")
         self.log_text.configure(state="disabled")
 
@@ -880,211 +1173,155 @@ class SRCApp:
         self.log_text.configure(state="disabled")
 
     def _render_cards(self) -> None:
+        self._render_rows()
+
+    def _render_rows(self) -> None:
         if self._closing:
             return
-        tk = self.tk
         for child in self.cards_frame.winfo_children():
             child.destroy()
 
-        running_count = 0
-        stopped_count = 0
         for cfg in self.manager.servers:
             st = self.manager.statuses.get(cfg.id, ServerStatus())
-            if st.running:
-                running_count += 1
-            else:
-                stopped_count += 1
-            self._build_server_card(cfg, st)
+            self._build_server_row(cfg, st)
 
-        self.lbl_running_pill.configure(text=f"● {running_count} Running")
-        self.lbl_stopped_pill.configure(text=f"● {stopped_count} Stopped")
-
-    def _build_server_card(self, cfg: ServerConfig, st: ServerStatus) -> None:
+    def _build_server_row(self, cfg: ServerConfig, st: ServerStatus) -> None:
         tk = self.tk
         is_busy = cfg.id in self._busy_ids or st.state in ("starting", "stopping", "restarting")
 
-        card = tk.Frame(
-            self.cards_frame,
-            bg=COLOR_SURFACE,
-            padx=16,
-            pady=14,
-            highlightbackground=COLOR_BORDER,
-            highlightthickness=1,
-        )
-        card.pack(fill="x", pady=(0, 10))
+        row = tk.Frame(self.cards_frame, bg=WIN_WHITE, padx=4, pady=6)
+        row.pack(fill="x")
 
-        # Left logo badge
-        logo_bg = COLOR_ORANGE_TINT if st.running else COLOR_STOPPED_BG
-        logo_bd = "#FED7AA" if st.running else COLOR_BORDER
+        # 1. Logo column (28x28)
+        logo_cell = tk.Frame(row, bg=WIN_WHITE, width=38, height=28)
+        logo_cell.pack(side="left", padx=(2, 4))
+        logo_cell.pack_propagate(False)
+        box_bg = WIN_WHITE if cfg.server_type == "nodelang" and not cfg.logo_path else WIN_BG
         logo_box = tk.Frame(
-            card,
-            bg=logo_bg,
-            width=46,
-            height=46,
-            highlightbackground=logo_bd,
+            logo_cell,
+            bg=box_bg,
+            width=26,
+            height=26,
+            highlightbackground=WIN_GROUP_BORDER,
             highlightthickness=1,
         )
-        logo_box.pack(side="left", padx=(0, 14))
+        logo_box.place(relx=0.5, rely=0.5, anchor="center")
         logo_box.pack_propagate(False)
-        if self._logo_card is not None:
-            tk.Label(logo_box, image=self._logo_card, bg=logo_bg).place(relx=0.5, rely=0.5, anchor="center")
+        photo = self._resolve_server_logo(cfg, 22)
+        if photo is not None:
+            tk.Label(logo_box, image=photo, bg=box_bg).place(relx=0.5, rely=0.5, anchor="center")
         else:
-            tk.Label(logo_box, text="N", font=("Segoe UI", 16, "bold"), bg=logo_bg, fg=COLOR_ORANGE).place(
-                relx=0.5, rely=0.5, anchor="center"
-            )
+            tk.Label(
+                logo_box,
+                text=cfg.monogram(),
+                font=("Consolas", 8, "bold"),
+                bg=box_bg,
+                fg=WIN_TEXT,
+            ).place(relx=0.5, rely=0.5, anchor="center")
 
-        # Right action buttons (pack first so middle info gets remaining width)
-        actions = tk.Frame(card, bg=COLOR_SURFACE)
-        actions.pack(side="right")
+        # 2. Module column (mint-green highlight when running, exact XAMPP signature!)
+        if st.state in ("starting", "stopping", "restarting"):
+            mod_bg = WIN_BUSY_BG
+        elif st.state == "error":
+            mod_bg = WIN_ERR_BG
+        elif st.running:
+            mod_bg = WIN_RUNNING_BG
+        else:
+            mod_bg = WIN_WHITE
+
+        tk.Label(
+            row,
+            text=cfg.name,
+            font=("Segoe UI", 9),
+            bg=mod_bg,
+            fg=WIN_TEXT,
+            width=15,
+            anchor="center",
+            pady=4,
+        ).pack(side="left", padx=(0, 4))
+
+        # 3. PID(s) column
+        pid_txt = str(st.pid) if (st.running and st.pid) else ""
+        tk.Label(
+            row,
+            text=pid_txt,
+            font=("Segoe UI", 9),
+            bg=WIN_WHITE,
+            fg=WIN_TEXT,
+            width=8,
+            anchor="center",
+        ).pack(side="left", padx=(0, 4))
+
+        # 4. Port(s) column
+        tk.Label(
+            row,
+            text=cfg.display_port(),
+            font=("Segoe UI", 9),
+            bg=WIN_WHITE,
+            fg=WIN_TEXT,
+            width=7,
+            anchor="center",
+        ).pack(side="left", padx=(0, 6))
+
+        # 5. Actions column (uniform crisp white-gray XAMPP buttons)
+        actions = tk.Frame(row, bg=WIN_WHITE)
+        actions.pack(side="left", fill="x", expand=True)
 
         if st.running:
-            _make_flat_button(
+            _panel_button(
                 tk,
                 actions,
-                "■ Stop",
+                "Stop",
                 lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.stop_server(sid)),
-                bg=COLOR_RED if not is_busy else COLOR_DISABLED_BG,
-                fg="#FFFFFF" if not is_busy else COLOR_DISABLED_FG,
-                hover_bg=COLOR_RED_HOVER,
+                width=8,
                 state="disabled" if is_busy else "normal",
-                padx=12,
-                pady=6,
-            ).pack(side="left", padx=(0, 6))
+                pady=2,
+                padx=2,
+            ).pack(side="left", padx=(0, 5))
         else:
-            _make_flat_button(
+            _panel_button(
                 tk,
                 actions,
-                "▶ Start",
+                "Start",
                 lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.start_server(sid)),
-                bg=COLOR_ORANGE if not is_busy else COLOR_DISABLED_BG,
-                fg="#FFFFFF" if not is_busy else COLOR_DISABLED_FG,
-                hover_bg=COLOR_ORANGE_HOVER,
+                width=8,
                 state="disabled" if is_busy else "normal",
-                padx=13,
-                pady=6,
-            ).pack(side="left", padx=(0, 6))
+                pady=2,
+                padx=2,
+            ).pack(side="left", padx=(0, 5))
 
-        restart_enabled = st.running and not is_busy
-        _make_flat_button(
+        restart_ok = st.running and not is_busy
+        _panel_button(
             tk,
             actions,
-            "↻ Restart",
+            "Restart",
             lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.restart_server(sid)),
-            bg=COLOR_SURFACE if restart_enabled else COLOR_DISABLED_BG,
-            fg=COLOR_TEXT if restart_enabled else COLOR_DISABLED_FG,
-            hover_bg="#F8FAFC",
-            border_color=COLOR_BORDER_STRONG if restart_enabled else COLOR_BORDER,
-            state="normal" if restart_enabled else "disabled",
-            padx=10,
-            pady=6,
-        ).pack(side="left", padx=(0, 6))
-
-        admin_enabled = st.running and not is_busy
-        _make_flat_button(
-            tk,
-            actions,
-            "Admin ↗",
-            lambda sid=cfg.id: self.manager.open_admin(sid),
-            bg=COLOR_ORANGE_TINT if admin_enabled else COLOR_DISABLED_BG,
-            fg=COLOR_ORANGE if admin_enabled else COLOR_DISABLED_FG,
-            hover_bg="#FFEDD5",
-            border_color=COLOR_ORANGE_BORDER if admin_enabled else COLOR_BORDER,
-            state="normal" if admin_enabled else "disabled",
-            padx=10,
-            pady=6,
-        ).pack(side="left", padx=(0, 6))
-
-        # Subtle edit & delete controls
-        _make_flat_button(
-            tk,
-            actions,
-            "⚙",
-            lambda c=cfg: self._open_edit_dialog(c),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT_SUB,
-            hover_bg="#F1F5F9",
-            font=("Segoe UI", 10),
-            padx=5,
-            pady=5,
-        ).pack(side="left", padx=(0, 2))
-        if not cfg.is_default:
-            _make_flat_button(
-                tk,
-                actions,
-                "×",
-                lambda c=cfg: self._confirm_remove(c),
-                bg=COLOR_SURFACE,
-                fg=COLOR_TEXT_SUB,
-                hover_bg="#FEE2E2",
-                font=("Segoe UI", 11, "bold"),
-                padx=6,
-                pady=3,
-            ).pack(side="left")
-
-        # Middle info column
-        info = tk.Frame(card, bg=COLOR_SURFACE)
-        info.pack(side="left", fill="x", expand=True)
-
-        row_top = tk.Frame(info, bg=COLOR_SURFACE)
-        row_top.pack(anchor="w")
-        tk.Label(
-            row_top,
-            text=cfg.name,
-            font=("Segoe UI", 11, "bold"),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-        ).pack(side="left", padx=(0, 8))
-
-        if st.state in ("starting", "stopping", "restarting"):
-            p_bg, p_fg, p_txt = COLOR_BUSY_BG, COLOR_BUSY_TEXT, f"● {st.state.capitalize()}..."
-        elif st.state == "error":
-            p_bg, p_fg, p_txt = "#FEE2E2", "#991B1B", "● Error"
-        elif st.running:
-            p_bg, p_fg, p_txt = COLOR_GREEN_BG, COLOR_GREEN_TEXT, "● Running"
-        else:
-            p_bg, p_fg, p_txt = COLOR_STOPPED_BG, COLOR_STOPPED_TEXT, "● Stopped"
-
-        tk.Label(
-            row_top,
-            text=p_txt,
-            font=("Segoe UI", 8, "bold"),
-            bg=p_bg,
-            fg=p_fg,
-            padx=8,
+            width=8,
+            state="normal" if restart_ok else "disabled",
             pady=2,
-        ).pack(side="left", padx=(0, 8))
-
-        if st.running and st.pid:
-            tk.Label(
-                row_top,
-                text=f"PID {st.pid}",
-                font=("Consolas", 8),
-                bg=COLOR_SURFACE,
-                fg=COLOR_TEXT_SUB,
-            ).pack(side="left")
-
-        row_meta = tk.Frame(info, bg=COLOR_SURFACE)
-        row_meta.pack(anchor="w", pady=(4, 0))
-        tk.Label(
-            row_meta,
-            text="Server Port:",
-            font=("Segoe UI", 9),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT_SUB,
+            padx=2,
         ).pack(side="left", padx=(0, 5))
-        tk.Label(
-            row_meta,
-            text=cfg.display_address(),
-            font=("Consolas", 9, "bold"),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-        ).pack(side="left", padx=(0, 6))
-        tk.Label(
-            row_meta,
-            text=f"• {_short_workspace(cfg.workspace)}",
-            font=("Segoe UI", 9),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT_SUB,
+
+        admin_ok = st.running and not is_busy and cfg.port > 0
+        _panel_button(
+            tk,
+            actions,
+            "Admin",
+            lambda sid=cfg.id: self.manager.open_admin(sid),
+            width=8,
+            state="normal" if admin_ok else "disabled",
+            pady=2,
+            padx=2,
+        ).pack(side="left", padx=(0, 5))
+
+        _panel_button(
+            tk,
+            actions,
+            "Config",
+            lambda c=cfg: self._open_edit_dialog(c),
+            width=8,
+            pady=2,
+            padx=2,
         ).pack(side="left")
 
     # ------------------------------------------------------------- async ops
@@ -1093,7 +1330,7 @@ class SRCApp:
             self._busy_ids.add(server_id)
         else:
             self._busy_ids.update(c.id for c in self.manager.servers)
-        self._render_cards()
+        self._render_rows()
 
         def worker() -> None:
             try:
@@ -1113,14 +1350,14 @@ class SRCApp:
             self._busy_ids.discard(server_id)
         else:
             self._busy_ids.clear()
-        self._render_cards()
+        self._render_rows()
 
     def _manual_refresh(self) -> None:
         def worker() -> None:
             self.manager.refresh_status()
             if not self._closing:
                 try:
-                    self.root.after(0, self._render_cards)
+                    self.root.after(0, self._render_rows)
                 except Exception:
                     pass
 
@@ -1139,7 +1376,7 @@ class SRCApp:
             self.manager.refresh_status()
             if not self._closing:
                 try:
-                    self.root.after(0, self._render_cards)
+                    self.root.after(0, self._render_rows)
                 except Exception:
                     pass
 
@@ -1157,76 +1394,142 @@ class SRCApp:
     def _open_server_dialog(self, editing: ServerConfig | None) -> None:
         tk = self.tk
         dlg = tk.Toplevel(self.root)
-        dlg.title("Edit Server" if editing else "Add Server")
-        dlg.configure(bg=COLOR_SURFACE)
+        dlg.title("Module Config" if editing else "Add Server Module")
+        dlg.configure(bg=WIN_BG)
         dlg.resizable(False, False)
         dlg.transient(self.root)
         dlg.grab_set()
 
-        form = tk.Frame(dlg, bg=COLOR_SURFACE, padx=20, pady=16)
+        form = tk.Frame(dlg, bg=WIN_BG, padx=16, pady=12)
         form.pack(fill="both", expand=True)
 
-        tk.Label(
-            form,
-            text="Edit Server Configuration" if editing else "Add NodeLang Server",
-            font=("Segoe UI", 11, "bold"),
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT,
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 12))
-
-        name_var = tk.StringVar(value=editing.name if editing else "NodeLang Preview")
+        name_var = tk.StringVar(value=editing.name if editing else SERVER_PRESETS["vite"]["name"])
+        type_var = tk.StringVar(value=editing.server_type if editing else "vite")
         host_var = tk.StringVar(value=editing.host if editing else "127.0.0.1")
         port_var = tk.StringVar(
-            value=str(editing.port) if editing else str(self.manager.next_available_port(6969))
+            value=str(editing.port) if editing else str(self.manager.next_available_port(5173))
         )
         ws_var = tk.StringVar(value=editing.workspace if editing else _default_workspace())
+        cmd_var = tk.StringVar(
+            value=editing.start_command if editing else SERVER_PRESETS["vite"]["start_command"]
+        )
+        logo_var = tk.StringVar(value=editing.logo_path if editing else "")
 
-        def add_row(r: int, label: str, var: Any, width: int = 34) -> Any:
-            tk.Label(form, text=label, font=("Segoe UI", 9), bg=COLOR_SURFACE, fg=COLOR_TEXT_MUTED).grid(
-                row=r, column=0, sticky="w", pady=5, padx=(0, 10)
+        preset_frame = tk.LabelFrame(form, text="Preset", bg=WIN_BG, fg=WIN_TEXT, font=("Segoe UI", 9), padx=8, pady=6)
+        preset_frame.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 10))
+
+        def apply_preset(key: str) -> None:
+            p = SERVER_PRESETS[key]
+            type_var.set(key)
+            if editing is None:
+                name_var.set(p["name"])
+                port_var.set(str(self.manager.next_available_port(p["port"])))
+            cmd_var.set(p["start_command"])
+
+        for pkey in SERVER_TYPES:
+            _panel_button(
+                tk,
+                preset_frame,
+                TYPE_LABELS[pkey],
+                lambda k=pkey: apply_preset(k),
+                width=9,
+                pady=2,
+            ).pack(side="left", padx=(0, 5))
+
+        def add_entry_row(r: int, label: str, var: Any, width: int = 38, mono: bool = False) -> Any:
+            tk.Label(form, text=label, font=("Segoe UI", 9), bg=WIN_BG, fg=WIN_TEXT).grid(
+                row=r, column=0, sticky="w", pady=4, padx=(0, 8)
             )
             entry = tk.Entry(
                 form,
                 textvariable=var,
-                font=("Consolas", 9),
+                font=("Consolas", 9) if mono else ("Segoe UI", 9),
                 width=width,
+                bg=WIN_WHITE,
+                fg=WIN_TEXT,
                 relief="solid",
                 bd=1,
             )
-            entry.grid(row=r, column=1, sticky="ew", pady=5)
+            entry.grid(row=r, column=1, columnspan=2, sticky="ew", pady=4)
             return entry
 
-        add_row(1, "Name", name_var)
-        add_row(2, "Host", host_var)
-        add_row(3, "Port", port_var, width=12)
-        add_row(4, "Workspace", ws_var)
+        add_entry_row(1, "Name:", name_var, mono=False)
 
-        def browse() -> None:
+        tk.Label(form, text="Type:", font=("Segoe UI", 9), bg=WIN_BG, fg=WIN_TEXT).grid(
+            row=2, column=0, sticky="w", pady=4, padx=(0, 8)
+        )
+        type_menu = tk.OptionMenu(form, type_var, *SERVER_TYPES)
+        type_menu.configure(bg=WIN_BTN, fg=WIN_TEXT, relief="solid", bd=1, font=("Segoe UI", 9), highlightthickness=0)
+        type_menu.grid(row=2, column=1, sticky="w", pady=4)
+
+        add_entry_row(3, "Host:", host_var, width=18, mono=True)
+        add_entry_row(4, "Port (0=none):", port_var, width=10, mono=True)
+        add_entry_row(5, "Workspace:", ws_var, mono=True)
+
+        def browse_ws() -> None:
             chosen = self.filedialog.askdirectory(initialdir=ws_var.get() or str(Path.cwd()), parent=dlg)
             if chosen:
                 ws_var.set(chosen)
 
-        _make_flat_button(
-            tk,
-            form,
-            "Browse...",
-            browse,
-            bg=COLOR_STOPPED_BG,
-            fg=COLOR_TEXT,
-            hover_bg=COLOR_BORDER,
-            font=("Segoe UI", 8, "bold"),
-            padx=8,
-            pady=3,
-        ).grid(row=4, column=2, padx=(6, 0), pady=5)
+        _panel_button(tk, form, "Browse...", browse_ws, width=8, pady=1).grid(row=5, column=3, padx=(6, 0), pady=4)
 
-        btn_row = tk.Frame(form, bg=COLOR_SURFACE)
-        btn_row.grid(row=5, column=0, columnspan=3, sticky="e", pady=(14, 0))
+        add_entry_row(6, "Start Command:", cmd_var, mono=True)
+        tk.Label(
+            form,
+            text="e.g. node server.js  |  npm run dev -- --port 5173  |  blank = built-in NodeLang",
+            font=("Segoe UI", 8),
+            bg=WIN_BG,
+            fg=WIN_TEXT_MUTED,
+        ).grid(row=7, column=1, columnspan=3, sticky="w", pady=(0, 4))
+
+        add_entry_row(8, "Custom Logo:", logo_var, mono=True)
+
+        logo_btn_box = tk.Frame(form, bg=WIN_BG)
+        logo_btn_box.grid(row=8, column=3, padx=(6, 0), pady=4)
+
+        def browse_logo() -> None:
+            chosen = self.filedialog.askopenfilename(
+                parent=dlg,
+                title="Select Custom Logo Image",
+                filetypes=[("Image files", "*.png *.gif *.ppm *.pgm"), ("All files", "*.*")],
+            )
+            if chosen:
+                logo_var.set(chosen)
+
+        _panel_button(tk, logo_btn_box, "Browse...", browse_logo, width=8, pady=1).pack(side="left", padx=(0, 3))
+        _panel_button(tk, logo_btn_box, "Clear", lambda: logo_var.set(""), width=5, pady=1).pack(side="left")
+
+        btn_row = tk.Frame(form, bg=WIN_BG)
+        btn_row.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(14, 0))
+
+        if editing is not None and not editing.is_default:
+            def on_delete() -> None:
+                if self.messagebox.askyesno(
+                    "Delete Server",
+                    f"Remove '{editing.name}' ({editing.display_address() or 'no port'})?",
+                    parent=dlg,
+                ):
+                    dlg.destroy()
+                    self._run_async(editing.id, lambda: self.manager.remove_server(editing.id))
+
+            _panel_button(tk, btn_row, "Delete Server", on_delete, width=12, pady=3).pack(side="left")
+
+        right_btns = tk.Frame(btn_row, bg=WIN_BG)
+        right_btns.pack(side="right")
 
         def on_save() -> None:
             try:
-                port_int = int(port_var.get().strip())
+                port_int = int(port_var.get().strip() or "0")
                 if editing is None:
-                    self.manager.add_server(name_var.get(), host_var.get(), port_int, ws_var.get())
+                    self.manager.add_server(
+                        name_var.get(),
+                        host_var.get(),
+                        port_int,
+                        ws_var.get(),
+                        server_type=type_var.get(),
+                        start_command=cmd_var.get(),
+                        logo_path=logo_var.get(),
+                    )
                 else:
                     self.manager.update_server(
                         editing.id,
@@ -1234,56 +1537,32 @@ class SRCApp:
                         host=host_var.get(),
                         port=port_int,
                         workspace=ws_var.get(),
+                        server_type=type_var.get(),
+                        start_command=cmd_var.get(),
+                        logo_path=logo_var.get(),
                     )
             except Exception as exc:
                 self.messagebox.showerror("Invalid Configuration", str(exc), parent=dlg)
                 return
             dlg.destroy()
-            self._render_cards()
+            self._render_rows()
 
-        _make_flat_button(
-            tk,
-            btn_row,
-            "Cancel",
-            dlg.destroy,
-            bg=COLOR_SURFACE,
-            fg=COLOR_TEXT_MUTED,
-            hover_bg=COLOR_STOPPED_BG,
-            border_color=COLOR_BORDER_STRONG,
-            padx=12,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        _make_flat_button(
-            tk,
-            btn_row,
-            "Save" if editing else "Add Server",
-            on_save,
-            bg=COLOR_ORANGE,
-            fg="#FFFFFF",
-            hover_bg=COLOR_ORANGE_HOVER,
-            padx=14,
-            pady=5,
-        ).pack(side="left")
+        _panel_button(tk, right_btns, "Save" if editing else "Add Server", on_save, width=11, pady=3).pack(
+            side="left", padx=(0, 6)
+        )
+        _panel_button(tk, right_btns, "Cancel", dlg.destroy, width=9, pady=3).pack(side="left")
 
         dlg.bind("<Return>", lambda _e: on_save())
         dlg.bind("<Escape>", lambda _e: dlg.destroy())
-
-    def _confirm_remove(self, cfg: ServerConfig) -> None:
-        if self.messagebox.askyesno(
-            "Remove Server",
-            f"Remove '{cfg.name}' ({cfg.display_address()}) from Server Resource Control?",
-            parent=self.root,
-        ):
-            self._run_async(cfg.id, lambda: self.manager.remove_server(cfg.id))
 
     def _on_close(self) -> None:
         running = self.manager.managed_running_count()
         if running > 0:
             choice = self.messagebox.askyesnocancel(
-                "Servers Still Running",
+                "Modules Still Running",
                 f"{running} managed server(s) are still running.\n\n"
-                "Yes: Stop all managed servers and exit\n"
-                "No: Keep servers running in background and exit\n"
+                "Yes: Stop all managed servers and quit\n"
+                "No: Keep servers running in background and quit\n"
                 "Cancel: Stay open",
                 parent=self.root,
             )

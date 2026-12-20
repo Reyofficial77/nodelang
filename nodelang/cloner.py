@@ -301,7 +301,14 @@ def materialize_clones(
         inst = transform_move(inst, dx, dy, dz)
         for p in inst.parts:
             part_name = p.name if count == 1 else f"{p.name}_{idx}"
-            parts.append(MeshPart(name=part_name, vertices=p.vertices, faces=p.faces, color=p.color))
+            parts.append(MeshPart(
+                name=part_name,
+                vertices=p.vertices,
+                faces=p.faces,
+                color=p.color,
+                material=p.material,
+                material_scale=p.material_scale,
+            ))
 
     spec = CloneSpec(
         source=source,

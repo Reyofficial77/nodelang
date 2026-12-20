@@ -14,12 +14,14 @@ class NodeViewer3D {
     }
 
     this.parts = [];
+    this.textures = {};
     this.selectedPart = -1;
     this.showGrid = true;
     this.showAxes = true;
     this.showWireframe = false;
     this.autoRotate = false;
     this.darkBg = true;
+    this._fallbackTex = null;
 
     // Orbit camera state (right-handed Y-up)
     this.yaw = 0.78;
@@ -75,18 +77,24 @@ class NodeViewer3D {
       `
       attribute vec3 aPos;
       attribute vec3 aNorm;
+      attribute vec2 aUV;
       uniform mat4 uMVP;
       varying vec3 vNorm;
+      varying vec2 vUV;
       void main() {
         vNorm = aNorm;
+        vUV = aUV;
         gl_Position = uMVP * vec4(aPos, 1.0);
       }
       `,
       `
       precision mediump float;
       varying vec3 vNorm;
+      varying vec2 vUV;
       uniform vec3 uColor;
       uniform float uHighlight;
+      uniform sampler2D uTex;
+      uniform float uHasTex;
       void main() {
         vec3 n = normalize(vNorm);
         vec3 key = normalize(vec3(0.55, 0.85, 0.65));
@@ -97,12 +105,19 @@ class NodeViewer3D {
         float dRim = max(dot(n, rim), 0.0);
         float hemi = 0.28 + 0.16 * n.y;
         float light = hemi + dKey * 0.68 + dFill * 0.22 + dRim * 0.18;
-        vec3 col = uColor * light;
+        vec3 base = uHasTex > 0.5 ? texture2D(uTex, vUV).rgb * uColor : uColor;
+        vec3 col = base * light;
         col = mix(col, vec3(0.35, 0.85, 1.0), uHighlight * 0.35);
         gl_FragColor = vec4(col, 1.0);
       }
       `
     );
+
+    // 1x1 white fallback texture for non-textured parts
+    const gl = this.gl;
+    this._fallbackTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this._fallbackTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
 
     this.lineProg = this._link(
       `
@@ -222,24 +237,77 @@ class NodeViewer3D {
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
+  _nearestPow2(n) {
+    let p = 1;
+    while (p < n && p < 512) p <<= 1;
+    return Math.min(512, p);
+  }
+
+  _loadTexture(dataUri) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    const state = { glTex: tex, ready: false };
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 200, 200, 255]));
+
+    const img = new Image();
+    img.onload = () => {
+      // Draw onto power-of-two canvas so WebGL 1.0 REPEAT + mipmaps work for any image size
+      const w = this._nearestPow2(img.width || 64);
+      const h = this._nearestPow2(img.height || 64);
+      const off = document.createElement("canvas");
+      off.width = w;
+      off.height = h;
+      const ctx = off.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, off);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      state.ready = true;
+    };
+    img.src = dataUri;
+    return state;
+  }
+
   setMesh(meshJson, autoFit = false) {
     const gl = this.gl;
-    // Free previous GPU buffers
+    // Free previous GPU buffers & textures
     for (const p of this.parts) {
       gl.deleteBuffer(p.posBuf);
       gl.deleteBuffer(p.normBuf);
+      gl.deleteBuffer(p.uvBuf);
       gl.deleteBuffer(p.wireBuf);
       gl.deleteBuffer(p.wireColBuf);
     }
+    for (const t of Object.values(this.textures)) {
+      gl.deleteTexture(t.glTex);
+    }
     this.parts = [];
+    this.textures = {};
     this.selectedPart = -1;
 
     if (!meshJson || !meshJson.parts) return;
     this.bounds = meshJson.stats ? meshJson.stats.bounds : null;
 
+    if (meshJson.textures) {
+      for (const [tid, uri] of Object.entries(meshJson.textures)) {
+        this.textures[tid] = this._loadTexture(uri);
+      }
+    }
+
     for (const raw of meshJson.parts) {
       const verts = new Float32Array(raw.vertices);
       const norms = new Float32Array(raw.normals);
+      const vertCount = verts.length / 3;
+      const uvs = raw.uvs && raw.uvs.length === vertCount * 2
+        ? new Float32Array(raw.uvs)
+        : new Float32Array(vertCount * 2);
       const wireVerts = [];
       for (let i = 0; i < raw.indices.length; i += 3) {
         const a = raw.indices[i] * 3;
@@ -261,10 +329,12 @@ class NodeViewer3D {
       this.parts.push({
         name: raw.name,
         color: raw.color || [0.78, 0.82, 0.88],
+        materialId: raw.materialId || null,
         visible: true,
-        vertCount: verts.length / 3,
+        vertCount,
         posBuf: this._createBuf(verts),
         normBuf: this._createBuf(norms),
+        uvBuf: this._createBuf(uvs),
         wireBuf: this._createBuf(new Float32Array(wireVerts)),
         wireColBuf: this._createBuf(wCols),
         wireCount: wireVerts.length / 3,
@@ -411,11 +481,16 @@ class NodeViewer3D {
     const mMvp = gl.getUniformLocation(this.meshProg, "uMVP");
     const mColor = gl.getUniformLocation(this.meshProg, "uColor");
     const mHigh = gl.getUniformLocation(this.meshProg, "uHighlight");
+    const mTex = gl.getUniformLocation(this.meshProg, "uTex");
+    const mHasTex = gl.getUniformLocation(this.meshProg, "uHasTex");
     const mPos = gl.getAttribLocation(this.meshProg, "aPos");
     const mNorm = gl.getAttribLocation(this.meshProg, "aNorm");
+    const mUV = gl.getAttribLocation(this.meshProg, "aUV");
     gl.uniformMatrix4fv(mMvp, false, mvp);
+    gl.uniform1i(mTex, 0);
     gl.enableVertexAttribArray(mPos);
     gl.enableVertexAttribArray(mNorm);
+    gl.enableVertexAttribArray(mUV);
 
     for (let i = 0; i < this.parts.length; i += 1) {
       const p = this.parts[i];
@@ -424,6 +499,19 @@ class NodeViewer3D {
       gl.vertexAttribPointer(mPos, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf);
       gl.vertexAttribPointer(mNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.uvBuf);
+      gl.vertexAttribPointer(mUV, 2, gl.FLOAT, false, 0, 0);
+
+      const texEntry = p.materialId ? this.textures[p.materialId] : null;
+      gl.activeTexture(gl.TEXTURE0);
+      if (texEntry && texEntry.ready) {
+        gl.bindTexture(gl.TEXTURE_2D, texEntry.glTex);
+        gl.uniform1f(mHasTex, 1.0);
+      } else {
+        gl.bindTexture(gl.TEXTURE_2D, this._fallbackTex);
+        gl.uniform1f(mHasTex, 0.0);
+      }
+
       gl.uniform3fv(mColor, p.color);
       gl.uniform1f(mHigh, i === this.selectedPart ? 1.0 : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, p.vertCount);

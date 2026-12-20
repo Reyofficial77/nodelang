@@ -18,12 +18,14 @@ Face = tuple[int, ...]
 
 @dataclass(frozen=True)
 class MeshPart:
-    """A single named mesh object with optional sRGB base color (0..1)."""
+    """A single named mesh object with optional sRGB base color (0..1) and image material."""
 
     name: str
     vertices: tuple[Vec3, ...]
     faces: tuple[Face, ...]
     color: Vec3 | None = None
+    material: str | None = None
+    material_scale: tuple[float, float] = (1.0, 1.0)
 
 
 @dataclass(frozen=True)
@@ -396,9 +398,84 @@ def color_mesh(mesh: Mesh, rgb: Vec3) -> Mesh:
     """Return a new Mesh with the given sRGB base color applied to all parts."""
     clean = (float(rgb[0]), float(rgb[1]), float(rgb[2]))
     return Mesh(tuple(
-        MeshPart(name=p.name, vertices=p.vertices, faces=p.faces, color=clean)
+        MeshPart(
+            name=p.name,
+            vertices=p.vertices,
+            faces=p.faces,
+            color=clean,
+            material=p.material,
+            material_scale=p.material_scale,
+        )
         for p in mesh.parts
     ))
+
+
+def material_mesh(
+    mesh: Mesh,
+    texture_path: str,
+    repeat_x: float = 1.0,
+    repeat_y: float = 1.0,
+) -> Mesh:
+    """Return a new Mesh with an image-based texture material applied to all parts."""
+    rx = float(repeat_x)
+    ry = float(repeat_y)
+    if rx <= 0.0 or ry <= 0.0:
+        raise ValueError("material scale/repeat values must be greater than 0")
+    clean_path = str(texture_path).strip()
+    if not clean_path:
+        raise ValueError("material() path cannot be empty")
+    return Mesh(tuple(
+        MeshPart(
+            name=p.name,
+            vertices=p.vertices,
+            faces=p.faces,
+            color=p.color,
+            material=clean_path,
+            material_scale=(rx, ry),
+        )
+        for p in mesh.parts
+    ))
+
+
+def part_bounds(part: MeshPart) -> tuple[Vec3, Vec3]:
+    """Return axis-aligned bounding box (min_vec, max_vec) for a single MeshPart."""
+    if not part.vertices:
+        return ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    xs = [v[0] for v in part.vertices]
+    ys = [v[1] for v in part.vertices]
+    zs = [v[2] for v in part.vertices]
+    return ((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)))
+
+
+def compute_triangle_uvs(
+    part: MeshPart,
+    v0: Vec3,
+    v1: Vec3,
+    v2: Vec3,
+    normal: Vec3,
+    bounds: tuple[Vec3, Vec3] | None = None,
+) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
+    """Compute box/triplanar UV coordinates for a triangle normalized to the part AABB."""
+    mn, mx = bounds if bounds is not None else part_bounds(part)
+    w = max(mx[0] - mn[0], 1e-6)
+    h = max(mx[1] - mn[1], 1e-6)
+    d = max(mx[2] - mn[2], 1e-6)
+    sx, sy = part.material_scale
+    ax, ay, az = abs(normal[0]), abs(normal[1]), abs(normal[2])
+
+    def _proj(v: Vec3) -> tuple[float, float]:
+        if ax >= ay and ax >= az:
+            u = (v[2] - mn[2]) / d
+            tv = (v[1] - mn[1]) / h
+        elif ay >= ax and ay >= az:
+            u = (v[0] - mn[0]) / w
+            tv = (v[2] - mn[2]) / d
+        else:
+            u = (v[0] - mn[0]) / w
+            tv = (v[1] - mn[1]) / h
+        return (u * sx, tv * sy)
+
+    return (_proj(v0), _proj(v1), _proj(v2))
 
 
 def transform_move(mesh: Mesh, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Mesh:
@@ -409,6 +486,8 @@ def transform_move(mesh: Mesh, x: float = 0.0, y: float = 0.0, z: float = 0.0) -
             vertices=tuple((vx + dx, vy + dy, vz + dz) for vx, vy, vz in p.vertices),
             faces=p.faces,
             color=p.color,
+            material=p.material,
+            material_scale=p.material_scale,
         )
         for p in mesh.parts
     )
@@ -452,6 +531,8 @@ def transform_rotate(
             vertices=tuple(_rot(v) for v in p.vertices),
             faces=p.faces,
             color=p.color,
+            material=p.material,
+            material_scale=p.material_scale,
         )
         for p in mesh.parts
     )
@@ -468,6 +549,8 @@ def transform_scale(mesh: Mesh, sx: float = 1.0, sy: float = 1.0, sz: float = 1.
             vertices=tuple((vx * fx, vy * fy, vz * fz) for vx, vy, vz in p.vertices),
             faces=tuple(tuple(reversed(f)) for f in p.faces) if flip else p.faces,
             color=p.color,
+            material=p.material,
+            material_scale=p.material_scale,
         )
         for p in mesh.parts
     )
@@ -479,9 +562,23 @@ def rename_mesh(mesh: Mesh, label: str) -> Mesh:
     clean = str(label).strip() or "object"
     if len(mesh.parts) == 1:
         p = mesh.parts[0]
-        return Mesh((MeshPart(name=clean, vertices=p.vertices, faces=p.faces, color=p.color),))
+        return Mesh((MeshPart(
+            name=clean,
+            vertices=p.vertices,
+            faces=p.faces,
+            color=p.color,
+            material=p.material,
+            material_scale=p.material_scale,
+        ),))
     parts = tuple(
-        MeshPart(name=f"{clean}_{i}", vertices=p.vertices, faces=p.faces, color=p.color)
+        MeshPart(
+            name=f"{clean}_{i}",
+            vertices=p.vertices,
+            faces=p.faces,
+            color=p.color,
+            material=p.material,
+            material_scale=p.material_scale,
+        )
         for i, p in enumerate(mesh.parts, start=1)
     )
     return Mesh(parts)

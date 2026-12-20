@@ -1,0 +1,21 @@
+// Example: Image-based texture materials (stone & wood) in NodeLang
+
+create pondasi = cube(4.0, 1.5, 4.0):
+    move(0, 0.75, 0)
+    material("textures/stone.png", scale: 2.0)
+    name("pondasi_batu")
+
+create dinding = cube(3.6, 2.2, 3.6):
+    move(0, 2.6, 0)
+    material("textures/wood.png", repeat_x: 2.0, repeat_y: 1.0)
+    name("dinding_kayu")
+
+create atap = pyramid(base: 4.4, height: 1.8, sides: 4):
+    move(0, 4.6, 0)
+    color("#8B3A2B")
+    name("atap")
+
+merge(pondasi, dinding, atap):
+    info()
+    export("out/textured_blocks.glb")
+    export("out/textured_blocks.obj")

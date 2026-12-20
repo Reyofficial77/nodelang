@@ -220,6 +220,23 @@ const BUILTINS = [
     example: 'cube(2):\n    color("#F5CD30")',
   },
   {
+    name: "material",
+    category: "scene",
+    signature: "material(mesh, path, scale = 1.0, repeat_x = null, repeat_y = null)",
+    snippet: 'material(${1:mesh}, "${2:textures/stone.png}")',
+    pipeSnippet: 'material("${1:textures/stone.png}")',
+    pipeable: true,
+    params: [
+      { name: "mesh", default: null, doc: "Target Mesh (auto-filled when piped)" },
+      { name: "path", default: '"textures/stone.png"', doc: "Image file path (.png, .jpg, .webp, .bmp, .gif)" },
+      { name: "scale", default: "1.0", doc: "Uniform UV tiling scale (> 0)" },
+      { name: "repeat_x", default: "null", doc: "Optional horizontal UV repeat" },
+      { name: "repeat_y", default: "null", doc: "Optional vertical UV repeat" },
+    ],
+    description: "Apply an image-based texture material with automatic box UV projection. Exported to .glb, .gltf, .obj+.mtl, .x3d, and previewed in NodeLang 3D Studio.",
+    example: 'cube(2):\n    material("textures/stone.png", scale: 2.0)',
+  },
+  {
     name: "merge",
     category: "scene",
     signature: "merge(...items)",

@@ -42,6 +42,7 @@ from .geometry import (
     make_plane,
     make_pyramid,
     make_sphere,
+    material_mesh,
     merge_meshes,
     parse_color,
     rename_mesh,
@@ -390,6 +391,46 @@ class Interpreter:
                 raise self._err(str(exc), span) from exc
 
             return color_mesh(mesh, rgb)
+
+        def builtin_material(pos: list[Any], kw: dict[str, Any], span: Span | None) -> Mesh:
+            args = _bind_args(
+                "material",
+                [("mesh", None), ("path", None), ("scale", 1.0), ("repeat_x", None), ("repeat_y", None)],
+                pos, kw, span, self.source,
+            )
+            mesh = self._require_mesh(args["mesh"], "material", span)
+            raw_path = args["path"]
+            if not isinstance(raw_path, str) or not raw_path.strip():
+                raise self._err("material() path must be a non-empty image file path string", span)
+
+            allowed_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+            norm_path = raw_path.replace("\\", "/") if os.name != "nt" else raw_path
+            candidate = Path(norm_path)
+            if candidate.suffix.lower() not in allowed_exts:
+                raise self._err(
+                    f"material() unsupported image extension '{candidate.suffix or '(none)'}'. "
+                    f"Supported: {', '.join(sorted(allowed_exts))}",
+                    span,
+                )
+
+            resolved: Path | None = None
+            if candidate.is_absolute():
+                if candidate.is_file():
+                    resolved = candidate.resolve()
+            else:
+                for root in (self.script_dir, self.base_dir, Path.cwd()):
+                    p = (root / candidate)
+                    if p.is_file():
+                        resolved = p.resolve()
+                        break
+
+            if resolved is None:
+                raise self._err(f"material() image file not found: {raw_path}", span)
+
+            base_scale = self._require_number(args["scale"], "material scale", span)
+            rx = base_scale if args["repeat_x"] is None else self._require_number(args["repeat_x"], "material repeat_x", span)
+            ry = base_scale if args["repeat_y"] is None else self._require_number(args["repeat_y"], "material repeat_y", span)
+            return self._safe_geom(span, material_mesh, mesh, str(resolved), rx, ry)
 
         def builtin_merge(pos: list[Any], kw: dict[str, Any], span: Span | None) -> Mesh:
             if kw:
@@ -794,6 +835,7 @@ class Interpreter:
         add("scale", builtin_scale)
         add("name", builtin_name)
         add("color", builtin_color)
+        add("material", builtin_material)
         add("merge", builtin_merge)
         add("group", builtin_group)
         add("export", builtin_export)

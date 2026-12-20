@@ -1,11 +1,12 @@
 import json
 import socket
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from nodelang.src_control import ServerManager, probe_health
+from nodelang.src_control import ServerManager, WIN_BG, probe_health, probe_tcp_port
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,6 +29,14 @@ class TestServerResourceControl(unittest.TestCase):
             self.assertEqual(doc.get("format"), "figcraft")
             raw_text = json.dumps(doc)
             self.assertIn("Server Resource Control", raw_text)
+            self.assertIn("Modules", raw_text)
+            self.assertIn("PID(s)", raw_text)
+            self.assertIn("Port(s)", raw_text)
+            self.assertIn("Actions", raw_text)
+            self.assertIn("Config", raw_text)
+            self.assertIn("Quit", raw_text)
+            self.assertIn("Vite", raw_text)
+            self.assertIn("Node.js", raw_text)
             self.assertIn("Restart", raw_text)
             self.assertIn("Stop", raw_text)
             self.assertIn("Start", raw_text)
@@ -39,25 +48,59 @@ class TestServerResourceControl(unittest.TestCase):
             cfg_path = tmp_path / "servers.json"
             ws_dir = tmp_path / "ws"
             ws_dir.mkdir()
+            logo_file = REPO_ROOT / "logo" / "node-lang.png"
 
             mgr = ServerManager(config_path=cfg_path)
             self.assertEqual(len(mgr.servers), 1)
             self.assertTrue(mgr.servers[0].is_default)
+            self.assertEqual(mgr.servers[0].server_type, "nodelang")
             self.assertEqual(mgr.servers[0].port, 6969)
             self.assertEqual(mgr.next_available_port(6969), 6970)
 
-            added = mgr.add_server("Preview", "127.0.0.1", 6971, str(ws_dir))
-            self.assertEqual(added.port, 6971)
+            # Non-nodelang servers require start_command
+            with self.assertRaises(ValueError):
+                mgr.add_server("EmptyCmd", "127.0.0.1", 5173, str(ws_dir), server_type="vite", start_command="")
+
+            added = mgr.add_server(
+                "Vite Frontend",
+                "127.0.0.1",
+                5173,
+                str(ws_dir),
+                server_type="vite",
+                start_command="npm run dev -- --port 5173",
+                logo_path=str(logo_file),
+            )
+            self.assertEqual(added.port, 5173)
+            self.assertEqual(added.server_type, "vite")
+            self.assertEqual(added.monogram(), "VT")
+            self.assertEqual(Path(added.logo_path), logo_file.resolve())
 
             with self.assertRaises(ValueError):
-                mgr.add_server("Duplicate", "127.0.0.1", 6971, str(ws_dir))
+                mgr.add_server(
+                    "Duplicate",
+                    "127.0.0.1",
+                    5173,
+                    str(ws_dir),
+                    server_type="nodejs",
+                    start_command="node server.js",
+                )
 
             with self.assertRaises(ValueError):
                 mgr.add_server("BadPort", "127.0.0.1", 70000, str(ws_dir))
 
-            updated = mgr.update_server(added.id, name="Preview Edited", port=6972)
-            self.assertEqual(updated.name, "Preview Edited")
-            self.assertEqual(updated.port, 6972)
+            updated = mgr.update_server(
+                added.id,
+                name="Node API",
+                server_type="nodejs",
+                port=3001,
+                start_command="node api.js",
+                logo_path="",
+            )
+            self.assertEqual(updated.name, "Node API")
+            self.assertEqual(updated.port, 3001)
+            self.assertEqual(updated.server_type, "nodejs")
+            self.assertEqual(updated.monogram(), "JS")
+            self.assertEqual(updated.logo_path, "")
 
             # Reload from JSON confirms persistence
             mgr2 = ServerManager(config_path=cfg_path)
@@ -65,8 +108,9 @@ class TestServerResourceControl(unittest.TestCase):
             reloaded = mgr2.get_server(added.id)
             self.assertIsNotNone(reloaded)
             assert reloaded is not None
-            self.assertEqual(reloaded.name, "Preview Edited")
-            self.assertEqual(reloaded.port, 6972)
+            self.assertEqual(reloaded.name, "Node API")
+            self.assertEqual(reloaded.start_command, "node api.js")
+            self.assertEqual(reloaded.port, 3001)
 
             self.assertTrue(mgr2.remove_server(added.id))
             self.assertIsNone(mgr2.get_server(added.id))
@@ -81,7 +125,7 @@ class TestServerResourceControl(unittest.TestCase):
             port = _free_port()
 
             mgr = ServerManager(config_path=cfg_path)
-            srv = mgr.add_server("Test Studio", "127.0.0.1", port, str(ws_dir))
+            srv = mgr.add_server("Test Studio", "127.0.0.1", port, str(ws_dir), server_type="nodelang")
             try:
                 ok_start, msg_start = mgr.start_server(srv.id, timeout=8.0)
                 self.assertTrue(ok_start, msg_start)
@@ -110,6 +154,45 @@ class TestServerResourceControl(unittest.TestCase):
             finally:
                 mgr.stop_all()
 
+    def test_custom_command_server_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cfg_path = tmp_path / "servers.json"
+            ws_dir = tmp_path / "ws"
+            ws_dir.mkdir()
+            port = _free_port()
+            cmd = f'"{sys.executable}" -m http.server {port} --bind 127.0.0.1'
+
+            mgr = ServerManager(config_path=cfg_path)
+            srv = mgr.add_server(
+                "Custom HTTP",
+                "127.0.0.1",
+                port,
+                str(ws_dir),
+                server_type="custom",
+                start_command=cmd,
+            )
+            try:
+                ok_start, msg_start = mgr.start_server(srv.id, timeout=8.0)
+                self.assertTrue(ok_start, msg_start)
+                self.assertTrue(probe_tcp_port("127.0.0.1", port, timeout=1.0))
+                pid1 = mgr.statuses[srv.id].pid
+                self.assertIsInstance(pid1, int)
+
+                ok_restart, msg_restart = mgr.restart_server(srv.id, timeout=8.0)
+                self.assertTrue(ok_restart, msg_restart)
+                self.assertTrue(probe_tcp_port("127.0.0.1", port, timeout=1.0))
+                pid2 = mgr.statuses[srv.id].pid
+                self.assertIsInstance(pid2, int)
+                self.assertNotEqual(pid1, pid2)
+
+                ok_stop, msg_stop = mgr.stop_server(srv.id, timeout=5.0)
+                self.assertTrue(ok_stop, msg_stop)
+                self.assertFalse(probe_tcp_port("127.0.0.1", port, timeout=0.4))
+                self.assertFalse(mgr.statuses[srv.id].running)
+            finally:
+                mgr.stop_all()
+
     def test_gui_instantiation_smoke(self) -> None:
         try:
             import tkinter as tk
@@ -126,12 +209,17 @@ class TestServerResourceControl(unittest.TestCase):
 
         root.withdraw()
         with tempfile.TemporaryDirectory() as tmp:
-            cfg_path = Path(tmp) / "servers.json"
+            tmp_path = Path(tmp)
+            cfg_path = tmp_path / "servers.json"
+            ws_dir = tmp_path / "ws"
+            ws_dir.mkdir()
             mgr = ServerManager(config_path=cfg_path)
+            mgr.add_server("Vite App", "127.0.0.1", 5173, str(ws_dir), server_type="vite", start_command="npm run dev")
             app = SRCApp(root, manager=mgr)
             root.update_idletasks()
             self.assertIn("Server Resource Control", root.title())
-            self.assertEqual(len(app.cards_frame.winfo_children()), 1)
+            self.assertEqual(root.cget("bg"), WIN_BG)
+            self.assertEqual(len(app.cards_frame.winfo_children()), 2)
             app._closing = True
             if app._poll_job is not None:
                 root.after_cancel(app._poll_job)

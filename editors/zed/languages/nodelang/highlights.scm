@@ -40,7 +40,7 @@
 ; Transforms, scene, math & utility builtins
 ((identifier) @function.builtin
   (#any-of? @function.builtin
-    "move" "translate" "rotate" "scale" "name" "color" "merge" "group" "export" "load" "info"
+    "move" "translate" "rotate" "scale" "name" "color" "material" "merge" "group" "export" "load" "info"
     "template" "pub" "import" "clone" "count" "area"
     "sin" "cos" "tan" "sqrt" "abs" "min" "max" "floor" "ceil" "round" "pow" "rad" "deg"
     "print" "str" "int" "float" "len" "push" "range"))
