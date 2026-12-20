@@ -24,6 +24,9 @@ Repository = "https://github.com/Reyofficial77/nodelang"
 [project.scripts]
 nodelang = "nodelang.__main__:main"
 
+[project.gui-scripts]
+nodelang-src = "nodelang.src_control:launch_src_gui"
+
 [tool.setuptools.packages.find]
 include = ["nodelang*"]
 

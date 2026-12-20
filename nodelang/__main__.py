@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         "formats",
         "lsp",
         "server",
+        "src",
         "install-shell",
         "uninstall-shell",
         "shell-hook",
@@ -93,11 +94,20 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("lsp", help="Start the NodeLang Language Server (LSP over stdio)")
 
     p_server = sub.add_parser("server", help="Manage NodeLang 3D Studio server (localhost:6969)")
-    p_server.add_argument("action", choices=("start", "status", "stop"), default="start", nargs="?", help="Server action")
+    p_server.add_argument(
+        "action",
+        choices=("start", "status", "stop", "restart"),
+        default="start",
+        nargs="?",
+        help="Server action",
+    )
     p_server.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_server.add_argument("--port", type=int, default=6969, help="Bind port (default: 6969)")
     p_server.add_argument("--dir", default=None, help="Initial workspace folder")
     p_server.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
+
+    p_src = sub.add_parser("src", help="Launch NodeLang Server Resource Control (SRC) desktop UI")
+    p_src.add_argument("--config", default=None, help="Optional path to custom servers.json config")
 
     p_install = sub.add_parser(
         "install-shell",
@@ -135,13 +145,25 @@ def main(argv: list[str] | None = None) -> int:
     if ns.command == "lsp":
         return run_lsp_stdio()
 
+    if ns.command == "src":
+        from .src_control import launch_src_gui
+
+        return launch_src_gui(config_path=Path(ns.config) if ns.config else None)
+
     if ns.command == "server":
-        from .server import server_status, start_studio_server, stop_studio_server
+        from .server import restart_studio_server, server_status, start_studio_server, stop_studio_server
 
         if ns.action == "status":
             return server_status(ns.host, ns.port)
         if ns.action == "stop":
             return stop_studio_server(ns.host, ns.port)
+        if ns.action == "restart":
+            return restart_studio_server(
+                workspace_dir=Path(ns.dir) if ns.dir else Path.cwd(),
+                host=ns.host,
+                port=ns.port,
+                open_browser=not ns.no_open,
+            )
         return start_studio_server(
             workspace_dir=Path(ns.dir) if ns.dir else Path.cwd(),
             host=ns.host,

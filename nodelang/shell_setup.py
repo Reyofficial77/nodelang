@@ -22,11 +22,15 @@ node() {{
       ;;
     server)
       case "${{2:-}}" in
-        start|stop|status)
+        start|stop|restart|status)
           command nodelang "$@"
           return $?
           ;;
       esac
+      ;;
+    src)
+      command nodelang "$@"
+      return $?
       ;;
     run|tokens|ast)
       case "${{2:-}}" in
@@ -46,7 +50,10 @@ function node --wraps=node
     if test (count $argv) -ge 1; and string match -qi '*.node' -- $argv[1]
         command nodelang $argv
         return $status
-    else if test (count $argv) -ge 2; and test "$argv[1]" = "server"; and contains -- $argv[2] start stop status
+    else if test (count $argv) -ge 2; and test "$argv[1]" = "server"; and contains -- $argv[2] start stop restart status
+        command nodelang $argv
+        return $status
+    else if test (count $argv) -ge 1; and test "$argv[1]" = "src"
         command nodelang $argv
         return $status
     else if test (count $argv) -ge 2; and contains -- $argv[1] run tokens ast; and string match -qi '*.node' -- $argv[2]
@@ -62,7 +69,9 @@ function node {{
     $isNodeLang = $false
     if ($args.Count -ge 1 -and ($args[0] -is [string]) -and $args[0].ToLower().EndsWith('.node')) {{
         $isNodeLang = $true
-    }} elseif ($args.Count -ge 2 -and ($args[0] -is [string]) -and ($args[0].ToLower() -eq 'server') -and ($args[1] -in @('start', 'stop', 'status'))) {{
+    }} elseif ($args.Count -ge 2 -and ($args[0] -is [string]) -and ($args[0].ToLower() -eq 'server') -and ($args[1] -in @('start', 'stop', 'restart', 'status'))) {{
+        $isNodeLang = $true
+    }} elseif ($args.Count -ge 1 -and ($args[0] -is [string]) -and ($args[0].ToLower() -eq 'src')) {{
         $isNodeLang = $true
     }} elseif ($args.Count -ge 2 -and ($args[0] -in @('run', 'tokens', 'ast')) -and ($args[1] -is [string]) -and $args[1].ToLower().EndsWith('.node')) {{
         $isNodeLang = $true

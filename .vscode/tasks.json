@@ -18,6 +18,21 @@
         "clear": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "NodeLang: Open Server Resource Control (SRC)",
+      "type": "shell",
+      "command": "python",
+      "args": [
+        "-m",
+        "nodelang",
+        "src"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      },
+      "problemMatcher": []
     }
   ]
 }

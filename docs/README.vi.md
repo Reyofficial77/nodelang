@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../logo/node-lang.png" width="72" alt="NodeLang Logo">
+  <img src="../logo/node-banner.png" width="560" alt="NodeLang Banner">
 </p>
 
 # NodeLang (v0.1)

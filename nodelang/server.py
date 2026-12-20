@@ -247,7 +247,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if route == "/api/health":
             with self.server.state.lock:
                 ws = str(self.server.state.workspace_dir)
-            self._send_json({"ok": True, "name": "nodelang-studio", "version": __version__, "workspace": ws})
+            self._send_json({
+                "ok": True,
+                "name": "nodelang-studio",
+                "version": __version__,
+                "workspace": ws,
+                "pid": os.getpid(),
+            })
             return
 
         if route == "/api/formats":
@@ -465,6 +471,25 @@ def stop_studio_server(host: str = "127.0.0.1", port: int = 6969) -> int:
         print(f"No running NodeLang Studio server found at http://{host}:{port}")
         return 1
     return 0
+
+
+def restart_studio_server(
+    workspace_dir: Path | str | None = None,
+    host: str = "127.0.0.1",
+    port: int = 6969,
+    open_browser: bool = True,
+) -> int:
+    import time
+
+    stop_studio_server(host=host, port=port)
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=0.25):
+                time.sleep(0.15)
+        except OSError:
+            break
+    return start_studio_server(workspace_dir=workspace_dir, host=host, port=port, open_browser=open_browser)
 
 
 def start_studio_server(
