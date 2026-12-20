@@ -7,3 +7,4 @@ editors/vscode/dist/
 editors/zed/target/
 editors/zed/grammars/
 editors/zed/*.wasm
+src/rust/target/

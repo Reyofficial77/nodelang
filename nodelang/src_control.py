@@ -9,10 +9,13 @@ Styled in the classic XAMPP Control Panel utility aesthetic matching
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -21,6 +24,7 @@ import urllib.error
 import urllib.request
 import uuid
 import webbrowser
+import zlib
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -867,19 +871,263 @@ class ServerManager:
 
 
 # ------------------------------------------------------------------ Tkinter GUI
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
+
+
+_ICON_CACHE_DIR = Path.home() / ".nodelang" / "icon_cache"
+_PNG_DECODE_CACHE: dict[
+    tuple[str, int, int],
+    tuple[int, int, int, list[bytearray], list[tuple[int, int, int, int]]],
+] = {}
+
+
+def _resize_png_to_b64(path: Path, target_size: int) -> str | None:
+    """High-quality pure-stdlib PNG downscaler (alpha-premultiplied box filter).
+
+    Prevents `tk.PhotoImage.subsample()` from dropping thin lines on large logos.
+    Caches decoded PNG scanlines in memory and resized icons on disk.
+    Returns base64-encoded RGBA PNG bytes, or None if the PNG format is unsupported.
+    """
+    try:
+        resolved = path.resolve()
+        st = resolved.stat()
+    except OSError:
+        return None
+
+    size_i = max(1, int(target_size))
+    cache_hash = hashlib.sha256(
+        f"{resolved}|{st.st_mtime_ns}|{st.st_size}|{size_i}".encode("utf-8")
+    ).hexdigest()[:24]
+    disk_cache_file = _ICON_CACHE_DIR / f"{cache_hash}.b64"
+    try:
+        if disk_cache_file.is_file():
+            cached = disk_cache_file.read_text(encoding="ascii").strip()
+            if cached:
+                return cached
+    except OSError:
+        pass
+
+    decode_key = (str(resolved), st.st_mtime_ns, st.st_size)
+    decoded = _PNG_DECODE_CACHE.get(decode_key)
+    if decoded is None:
+        try:
+            data = resolved.read_bytes()
+        except OSError:
+            return None
+        if data[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+
+        pos = 8
+        width = height = bit_depth = color_type = interlace = 0
+        plte = b""
+        trns = b""
+        idat = bytearray()
+        n = len(data)
+        while pos + 8 <= n:
+            length, ctype = struct.unpack(">I4s", data[pos : pos + 8])
+            chunk = data[pos + 8 : pos + 8 + length]
+            pos += 12 + length
+            if ctype == b"IHDR" and len(chunk) >= 13:
+                width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", chunk[:13])
+            elif ctype == b"PLTE":
+                plte = chunk
+            elif ctype == b"tRNS":
+                trns = chunk
+            elif ctype == b"IDAT":
+                idat.extend(chunk)
+            elif ctype == b"IEND":
+                break
+
+        if width <= 0 or height <= 0 or bit_depth != 8 or interlace != 0:
+            return None
+        bpp_map = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+        bpp = bpp_map.get(color_type)
+        if bpp is None:
+            return None
+
+        try:
+            raw = zlib.decompress(bytes(idat))
+        except zlib.error:
+            return None
+
+        stride = width * bpp
+        expected = (stride + 1) * height
+        if len(raw) < expected:
+            return None
+
+        # Unfilter all scanlines
+        rows: list[bytearray] = []
+        prev = bytearray(stride)
+        offset = 0
+        for _y in range(height):
+            ftype = raw[offset]
+            offset += 1
+            row = bytearray(raw[offset : offset + stride])
+            offset += stride
+            if ftype == 1:  # Sub
+                for i in range(bpp, stride):
+                    row[i] = (row[i] + row[i - bpp]) & 0xFF
+            elif ftype == 2:  # Up
+                for i in range(stride):
+                    row[i] = (row[i] + prev[i]) & 0xFF
+            elif ftype == 3:  # Average
+                for i in range(stride):
+                    left = row[i - bpp] if i >= bpp else 0
+                    row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+            elif ftype == 4:  # Paeth
+                for i in range(stride):
+                    left = row[i - bpp] if i >= bpp else 0
+                    up = prev[i]
+                    ul = prev[i - bpp] if i >= bpp else 0
+                    row[i] = (row[i] + _paeth(left, up, ul)) & 0xFF
+            elif ftype != 0:
+                return None
+            rows.append(row)
+            prev = row
+
+        if color_type == 3:
+            palette: list[tuple[int, int, int, int]] = []
+            p_count = len(plte) // 3
+            for i in range(p_count):
+                a = trns[i] if i < len(trns) else 255
+                palette.append((plte[3 * i], plte[3 * i + 1], plte[3 * i + 2], a))
+        else:
+            palette = []
+
+        decoded = (width, height, color_type, rows, palette)
+        if len(_PNG_DECODE_CACHE) >= 16:
+            _PNG_DECODE_CACHE.clear()
+        _PNG_DECODE_CACHE[decode_key] = decoded
+
+    width, height, color_type, rows, palette = decoded
+
+    scale = min(1.0, float(size_i) / float(max(width, height)))
+    new_w = max(1, int(round(width * scale)))
+    new_h = max(1, int(round(height * scale)))
+
+    out_raw = bytearray()
+    for dy in range(new_h):
+        out_raw.append(0)  # filter None
+        y0 = int(dy * height / new_h)
+        y1 = max(y0 + 1, int((dy + 1) * height / new_h))
+        y1 = min(height, y1)
+        step_y = max(1, (y1 - y0) // 4)
+        for dx in range(new_w):
+            x0 = int(dx * width / new_w)
+            x1 = max(x0 + 1, int((dx + 1) * width / new_w))
+            x1 = min(width, x1)
+            step_x = max(1, (x1 - x0) // 4)
+            sum_r = sum_g = sum_b = sum_a = 0
+            count = 0
+            for sy in range(y0, y1, step_y):
+                srow = rows[sy]
+                if color_type == 6:  # RGBA
+                    for sx in range(x0, x1, step_x):
+                        idx = sx * 4
+                        a = srow[idx + 3]
+                        sum_r += srow[idx] * a
+                        sum_g += srow[idx + 1] * a
+                        sum_b += srow[idx + 2] * a
+                        sum_a += a
+                        count += 1
+                elif color_type == 2:  # RGB
+                    for sx in range(x0, x1, step_x):
+                        idx = sx * 3
+                        sum_r += srow[idx] * 255
+                        sum_g += srow[idx + 1] * 255
+                        sum_b += srow[idx + 2] * 255
+                        sum_a += 255
+                        count += 1
+                elif color_type == 4:  # Gray + Alpha
+                    for sx in range(x0, x1, step_x):
+                        idx = sx * 2
+                        g = srow[idx]
+                        a = srow[idx + 1]
+                        ga = g * a
+                        sum_r += ga
+                        sum_g += ga
+                        sum_b += ga
+                        sum_a += a
+                        count += 1
+                elif color_type == 0:  # Gray
+                    for sx in range(x0, x1, step_x):
+                        ga = srow[sx] * 255
+                        sum_r += ga
+                        sum_g += ga
+                        sum_b += ga
+                        sum_a += 255
+                        count += 1
+                elif color_type == 3:  # Indexed
+                    for sx in range(x0, x1, step_x):
+                        pidx = srow[sx]
+                        if pidx < len(palette):
+                            pr, pg, pb, pa = palette[pidx]
+                            sum_r += pr * pa
+                            sum_g += pg * pa
+                            sum_b += pb * pa
+                            sum_a += pa
+                        count += 1
+
+            if count == 0 or sum_a == 0:
+                out_raw.extend((0, 0, 0, 0))
+            else:
+                out_r = min(255, int(round(sum_r / sum_a)))
+                out_g = min(255, int(round(sum_g / sum_a)))
+                out_b = min(255, int(round(sum_b / sum_a)))
+                out_a = min(255, int(round(sum_a / count)))
+                out_raw.extend((out_r, out_g, out_b, out_a))
+
+    def _chunk(ctype: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(ctype + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + ctype + payload + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", new_w, new_h, 8, 6, 0, 0, 0)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(bytes(out_raw), 6)) + _chunk(b"IEND", b"")
+    b64 = base64.b64encode(png_bytes).decode("ascii")
+    try:
+        _ICON_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        disk_cache_file.write_text(b64, encoding="ascii")
+    except OSError:
+        pass
+    return b64
+
+
 def _load_logo_photo(tk_mod: Any, path: Path | str | None, size_hint: int = 24) -> Any:
-    """Load a PNG/GIF/PPM image via stdlib Tk PhotoImage with subsampling."""
+    """Load an image via pure-stdlib Tk PhotoImage with anti-aliased PNG downscaling."""
     if not path:
         return None
     p = Path(path)
     if not p.is_file():
         return None
+    if p.suffix.lower() == ".png":
+        b64_png = _resize_png_to_b64(p, size_hint)
+        if b64_png is not None:
+            try:
+                return tk_mod.PhotoImage(data=b64_png)
+            except Exception:
+                pass
     try:
         full = tk_mod.PhotoImage(file=str(p))
         factor = max(1, round(max(full.width(), full.height()) / max(1, size_hint)))
         return full.subsample(factor, factor) if factor > 1 else full
     except Exception:
         return None
+
+
+def _style_panel_button(btn: Any, *, enabled: bool) -> None:
+    btn.configure(
+        state="normal" if enabled else "disabled",
+        bg=WIN_BTN if enabled else WIN_BTN_DISABLED,
+        fg=WIN_TEXT if enabled else WIN_DISABLED_FG,
+        highlightbackground=WIN_BTN_BORDER if enabled else WIN_BTN_DISABLED_BORDER,
+    )
 
 
 def _panel_button(
@@ -918,9 +1166,8 @@ def _panel_button(
     )
     if width is not None:
         btn.configure(width=width)
-    if is_enabled:
-        btn.bind("<Enter>", lambda _e: btn.configure(bg=WIN_BTN_HOVER) if str(btn["state"]) == "normal" else None)
-        btn.bind("<Leave>", lambda _e: btn.configure(bg=WIN_BTN) if str(btn["state"]) == "normal" else None)
+    btn.bind("<Enter>", lambda _e: btn.configure(bg=WIN_BTN_HOVER) if str(btn["state"]) == "normal" else None)
+    btn.bind("<Leave>", lambda _e: btn.configure(bg=WIN_BTN if str(btn["state"]) == "normal" else WIN_BTN_DISABLED))
     return btn
 
 
@@ -939,6 +1186,9 @@ class SRCApp:
         self._poll_job: str | None = None
         self._busy_ids: set[str] = set()
         self._logo_cache: dict[tuple[str, int], Any] = {}
+        self._last_structure_sig: tuple[Any, ...] | None = None
+        self._last_render_snapshot: tuple[Any, ...] | None = None
+        self._row_widgets: dict[str, dict[str, Any]] = {}
 
         self.manager = manager or ServerManager(on_log=self._schedule_log_append)
         if manager is not None:
@@ -1175,19 +1425,102 @@ class SRCApp:
     def _render_cards(self) -> None:
         self._render_rows()
 
-    def _render_rows(self) -> None:
+    def _structure_signature(self) -> tuple[Any, ...]:
+        return tuple(
+            (cfg.id, cfg.name, cfg.server_type, cfg.logo_path, cfg.port, cfg.is_default)
+            for cfg in self.manager.servers
+        )
+
+    def _ui_snapshot(self) -> tuple[Any, ...]:
+        items: list[Any] = []
+        for cfg in self.manager.servers:
+            st = self.manager.statuses.get(cfg.id, ServerStatus())
+            is_busy = cfg.id in self._busy_ids or st.state in ("starting", "stopping", "restarting")
+            items.append((
+                cfg.id,
+                cfg.name,
+                cfg.server_type,
+                cfg.logo_path,
+                cfg.port,
+                cfg.is_default,
+                st.running,
+                st.pid,
+                st.state,
+                is_busy,
+            ))
+        return tuple(items)
+
+    def _row_visuals(self, cfg: ServerConfig, st: ServerStatus, is_busy: bool) -> dict[str, Any]:
+        if st.state in ("starting", "stopping", "restarting"):
+            mod_bg = WIN_BUSY_BG
+        elif st.state == "error":
+            mod_bg = WIN_ERR_BG
+        elif st.running:
+            mod_bg = WIN_RUNNING_BG
+        else:
+            mod_bg = WIN_WHITE
+        return {
+            "mod_bg": mod_bg,
+            "pid_txt": str(st.pid) if (st.running and st.pid) else "",
+            "toggle_text": "Stop" if st.running else "Start",
+            "toggle_enabled": not is_busy,
+            "restart_enabled": st.running and not is_busy,
+            "admin_enabled": st.running and not is_busy and cfg.port > 0,
+            "running": st.running,
+        }
+
+    def _render_rows(self, force: bool = False) -> None:
         if self._closing:
             return
+        snap = self._ui_snapshot()
+        if not force and snap == self._last_render_snapshot:
+            return
+
+        struct_sig = self._structure_signature()
+        if not force and struct_sig == self._last_structure_sig and len(self._row_widgets) == len(self.manager.servers):
+            # Update existing widgets in-place -> zero flicker!
+            for cfg in self.manager.servers:
+                st = self.manager.statuses.get(cfg.id, ServerStatus())
+                is_busy = cfg.id in self._busy_ids or st.state in ("starting", "stopping", "restarting")
+                w = self._row_widgets.get(cfg.id)
+                if w is not None:
+                    self._update_server_row(w, cfg, st, is_busy)
+            self._last_render_snapshot = snap
+            return
+
+        # Full rebuild only when server list structure changes
         for child in self.cards_frame.winfo_children():
             child.destroy()
+        self._row_widgets = {}
 
         for cfg in self.manager.servers:
             st = self.manager.statuses.get(cfg.id, ServerStatus())
             self._build_server_row(cfg, st)
 
+        self._last_structure_sig = struct_sig
+        self._last_render_snapshot = snap
+
+    def _update_server_row(self, w: dict[str, Any], cfg: ServerConfig, st: ServerStatus, is_busy: bool) -> None:
+        vis = self._row_visuals(cfg, st, is_busy)
+        w["module_lbl"].configure(bg=vis["mod_bg"])
+        w["pid_lbl"].configure(text=vis["pid_txt"])
+        btn_toggle = w["btn_toggle"]
+        btn_toggle.configure(text=vis["toggle_text"])
+        _style_panel_button(btn_toggle, enabled=vis["toggle_enabled"])
+        _style_panel_button(w["btn_restart"], enabled=vis["restart_enabled"])
+        _style_panel_button(w["btn_admin"], enabled=vis["admin_enabled"])
+
+    def _on_toggle_server(self, sid: str) -> None:
+        st = self.manager.statuses.get(sid, ServerStatus())
+        if st.running:
+            self._run_async(sid, lambda: self.manager.stop_server(sid))
+        else:
+            self._run_async(sid, lambda: self.manager.start_server(sid))
+
     def _build_server_row(self, cfg: ServerConfig, st: ServerStatus) -> None:
         tk = self.tk
         is_busy = cfg.id in self._busy_ids or st.state in ("starting", "stopping", "restarting")
+        vis = self._row_visuals(cfg, st, is_busy)
 
         row = tk.Frame(self.cards_frame, bg=WIN_WHITE, padx=4, pady=6)
         row.pack(fill="x")
@@ -1220,37 +1553,29 @@ class SRCApp:
             ).place(relx=0.5, rely=0.5, anchor="center")
 
         # 2. Module column (mint-green highlight when running, exact XAMPP signature!)
-        if st.state in ("starting", "stopping", "restarting"):
-            mod_bg = WIN_BUSY_BG
-        elif st.state == "error":
-            mod_bg = WIN_ERR_BG
-        elif st.running:
-            mod_bg = WIN_RUNNING_BG
-        else:
-            mod_bg = WIN_WHITE
-
-        tk.Label(
+        module_lbl = tk.Label(
             row,
             text=cfg.name,
             font=("Segoe UI", 9),
-            bg=mod_bg,
+            bg=vis["mod_bg"],
             fg=WIN_TEXT,
             width=15,
             anchor="center",
             pady=4,
-        ).pack(side="left", padx=(0, 4))
+        )
+        module_lbl.pack(side="left", padx=(0, 4))
 
         # 3. PID(s) column
-        pid_txt = str(st.pid) if (st.running and st.pid) else ""
-        tk.Label(
+        pid_lbl = tk.Label(
             row,
-            text=pid_txt,
+            text=vis["pid_txt"],
             font=("Segoe UI", 9),
             bg=WIN_WHITE,
             fg=WIN_TEXT,
             width=8,
             anchor="center",
-        ).pack(side="left", padx=(0, 4))
+        )
+        pid_lbl.pack(side="left", padx=(0, 4))
 
         # 4. Port(s) column
         tk.Label(
@@ -1267,52 +1592,41 @@ class SRCApp:
         actions = tk.Frame(row, bg=WIN_WHITE)
         actions.pack(side="left", fill="x", expand=True)
 
-        if st.running:
-            _panel_button(
-                tk,
-                actions,
-                "Stop",
-                lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.stop_server(sid)),
-                width=8,
-                state="disabled" if is_busy else "normal",
-                pady=2,
-                padx=2,
-            ).pack(side="left", padx=(0, 5))
-        else:
-            _panel_button(
-                tk,
-                actions,
-                "Start",
-                lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.start_server(sid)),
-                width=8,
-                state="disabled" if is_busy else "normal",
-                pady=2,
-                padx=2,
-            ).pack(side="left", padx=(0, 5))
+        btn_toggle = _panel_button(
+            tk,
+            actions,
+            vis["toggle_text"],
+            lambda sid=cfg.id: self._on_toggle_server(sid),
+            width=8,
+            state="normal" if vis["toggle_enabled"] else "disabled",
+            pady=2,
+            padx=2,
+        )
+        btn_toggle.pack(side="left", padx=(0, 5))
 
-        restart_ok = st.running and not is_busy
-        _panel_button(
+        btn_restart = _panel_button(
             tk,
             actions,
             "Restart",
             lambda sid=cfg.id: self._run_async(sid, lambda: self.manager.restart_server(sid)),
             width=8,
-            state="normal" if restart_ok else "disabled",
+            state="normal" if vis["restart_enabled"] else "disabled",
             pady=2,
             padx=2,
-        ).pack(side="left", padx=(0, 5))
+        )
+        btn_restart.pack(side="left", padx=(0, 5))
 
-        admin_ok = st.running and not is_busy and cfg.port > 0
-        _panel_button(
+        btn_admin = _panel_button(
             tk,
             actions,
             "Admin",
             lambda sid=cfg.id: self.manager.open_admin(sid),
             width=8,
-            state="normal" if admin_ok else "disabled",
+            state="normal" if vis["admin_enabled"] else "disabled",
             pady=2,
             padx=2,
-        ).pack(side="left", padx=(0, 5))
+        )
+        btn_admin.pack(side="left", padx=(0, 5))
 
         _panel_button(
             tk,
@@ -1323,6 +1637,15 @@ class SRCApp:
             pady=2,
             padx=2,
         ).pack(side="left")
+
+        self._row_widgets[cfg.id] = {
+            "row": row,
+            "module_lbl": module_lbl,
+            "pid_lbl": pid_lbl,
+            "btn_toggle": btn_toggle,
+            "btn_restart": btn_restart,
+            "btn_admin": btn_admin,
+        }
 
     # ------------------------------------------------------------- async ops
     def _run_async(self, server_id: str | None, fn: Callable[[], Any]) -> None:

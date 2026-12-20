@@ -1,12 +1,23 @@
+import base64
 import json
 import socket
+import struct
 import sys
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
-from nodelang.src_control import ServerManager, WIN_BG, probe_health, probe_tcp_port
+from nodelang.src_control import (
+    REPO_LOGO,
+    WIN_BG,
+    WIN_RUNNING_BG,
+    ServerManager,
+    _resize_png_to_b64,
+    probe_health,
+    probe_tcp_port,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -193,6 +204,34 @@ class TestServerResourceControl(unittest.TestCase):
             finally:
                 mgr.stop_all()
 
+    def test_png_box_downscaler_preserves_logo(self) -> None:
+        b64 = _resize_png_to_b64(REPO_LOGO, 28)
+        self.assertIsNotNone(b64)
+        assert b64 is not None
+        raw_png = base64.b64decode(b64)
+        self.assertEqual(raw_png[:8], b"\x89PNG\r\n\x1a\n")
+        w, h, bit_depth, color_type = struct.unpack(">IIBB", raw_png[16:26])
+        self.assertEqual(max(w, h), 28)
+        self.assertEqual(bit_depth, 8)
+        self.assertEqual(color_type, 6)  # RGBA
+        # Confirm image has non-transparent visible pixels (not dropped/blank)
+        pos = 8
+        idat = bytearray()
+        while pos + 8 <= len(raw_png):
+            ln, ct = struct.unpack(">I4s", raw_png[pos : pos + 8])
+            if ct == b"IDAT":
+                idat.extend(raw_png[pos + 8 : pos + 8 + ln])
+            pos += 12 + ln
+        scanlines = zlib.decompress(bytes(idat))
+        opaque_pixels = 0
+        stride = 1 + w * 4
+        for y in range(h):
+            base = y * stride + 1
+            for x in range(w):
+                if scanlines[base + x * 4 + 3] > 20:
+                    opaque_pixels += 1
+        self.assertGreater(opaque_pixels, 30, "downscaled logo must keep crisp visible pixels")
+
     def test_gui_instantiation_smoke(self) -> None:
         try:
             import tkinter as tk
@@ -220,6 +259,23 @@ class TestServerResourceControl(unittest.TestCase):
             self.assertIn("Server Resource Control", root.title())
             self.assertEqual(root.cget("bg"), WIN_BG)
             self.assertEqual(len(app.cards_frame.winfo_children()), 2)
+
+            # Verify zero-flicker: unchanged re-render keeps identical widget instances
+            default_row = app._row_widgets["default"]["row"]
+            app._render_rows()
+            self.assertIs(app._row_widgets["default"]["row"], default_row)
+
+            # Verify in-place status update keeps the exact same row frame
+            st = mgr.statuses["default"]
+            st.running = True
+            st.pid = 4242
+            st.state = "running"
+            app._render_rows()
+            self.assertIs(app._row_widgets["default"]["row"], default_row)
+            self.assertEqual(app._row_widgets["default"]["module_lbl"].cget("bg"), WIN_RUNNING_BG)
+            self.assertEqual(app._row_widgets["default"]["pid_lbl"].cget("text"), "4242")
+            self.assertEqual(app._row_widgets["default"]["btn_toggle"].cget("text"), "Stop")
+
             app._closing = True
             if app._poll_job is not None:
                 root.after_cancel(app._poll_job)
