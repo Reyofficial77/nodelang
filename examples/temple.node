@@ -1,0 +1,45 @@
+// Kuil melingkar prosedural menggunakan fn, for-loop, trigonometri, dan indented pipeline
+
+fn buat_pilar(tinggi = 5.0, radius = 0.45) {
+    create alas = cube(radius * 2.8, 0.45, radius * 2.8):
+        move(0, 0.225, 0)
+    create batang = cylinder(radius: radius, height: tinggi, segments: 20, radius_top: radius * 0.85):
+        move(0, 0.45 + tinggi / 2, 0)
+    create mahkota = cube(radius * 2.6, 0.4, radius * 2.6):
+        move(0, 0.45 + tinggi + 0.2, 0)
+    return merge(alas, batang, mahkota)
+}
+
+create jumlah = 6
+create jari = 6.0
+create bagian = []
+
+create lantai = cylinder(radius: jari + 1.8, height: 0.6, segments: 32):
+    move(0, -0.3, 0)
+    name("lantai")
+push(bagian, lantai)
+
+create altar = sphere(radius: 1.1, segments: 20, rings: 14):
+    scale(1.0, 1.35, 1.0)
+    move(0, 1.5, 0)
+    name("altar")
+push(bagian, altar)
+
+for i in 0..jumlah {
+    create sudut = rad(i * (360 / jumlah))
+    create px = cos(sudut) * jari
+    create pz = sin(sudut) * jari
+    create pilar = buat_pilar(tinggi: 5.0, radius: 0.45):
+        move(px, 0, pz)
+        name("pilar_" + str(i + 1))
+    push(bagian, pilar)
+}
+
+create kubah = sphere(radius: jari + 0.8, segments: 28, rings: 14):
+    scale(1.0, 0.42, 1.0)
+    move(0, 6.2, 0)
+    name("kubah")
+push(bagian, kubah)
+
+merge(bagian):
+    export("out/temple.obj")

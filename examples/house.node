@@ -1,0 +1,23 @@
+// Rumah sederhana dari beberapa objek primitif
+
+create tanah = plane(16, 16, subdivisions: 4):
+    name("tanah")
+
+create dinding = cube(6, 4, 6):
+    move(0, 2, 0)
+    name("dinding")
+
+create atap = pyramid(base: 7.5, height: 3.5, sides: 4):
+    move(0, 5.75, 0)
+    name("atap")
+
+create pintu = cube(1.4, 2.3, 0.2):
+    move(0, 1.15, 3.05)
+    name("pintu")
+
+create cerobong = cylinder(radius: 0.45, height: 2.2, segments: 16):
+    move(1.8, 5.8, -1.2)
+    name("cerobong")
+
+merge(tanah, dinding, atap, pintu, cerobong):
+    export("out/house.obj")

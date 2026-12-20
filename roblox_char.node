@@ -1,0 +1,120 @@
+// Avatar Roblox R6 "Noob" klasik
+// Jalankan dengan: node roblox_char.node
+
+// Palet warna ikonik Roblox Noob
+create kulit = "#F5CD30"    // Bright Yellow (kepala & lengan)
+create baju = "#0D69AC"     // Bright Blue (torso)
+create celana = "#A4BD47"   // Br. Yellowish Green (kaki)
+create wajah = "#1B1B1B"    // Hitam arang (mata & senyum)
+
+fn buat_kepala(warna) {
+    create leher = cylinder(radius: 0.42, height: 0.14, segments: 24):
+        move(0, 4.05, 0)
+        color(warna)
+        name("leher")
+
+    create bevel_bawah = cylinder(radius: 0.46, height: 0.16, segments: 28, radius_top: 0.60):
+        move(0, 4.16, 0)
+        color(warna)
+        name("kepala_bawah")
+
+    create kepala_inti = cylinder(radius: 0.60, height: 0.72, segments: 28):
+        move(0, 4.60, 0)
+        color(warna)
+        name("kepala_utama")
+
+    create bevel_atas = cylinder(radius: 0.60, height: 0.16, segments: 28, radius_top: 0.46):
+        move(0, 5.04, 0)
+        color(warna)
+        name("kepala_atas")
+
+    create puncak = cylinder(radius: 0.46, height: 0.08, segments: 28, radius_top: 0.30):
+        move(0, 5.16, 0)
+        color(warna)
+        name("kepala_puncak")
+
+    return merge(leher, bevel_bawah, kepala_inti, bevel_atas, puncak)
+}
+
+fn buat_wajah(warna) {
+    create r_kepala = 0.60
+    create bagian = []
+
+    // Sepasang mata oval klasik Roblox
+    create z_mata = sqrt(r_kepala * r_kepala - 0.19 * 0.19) + 0.012
+    create mata_kiri = sphere(radius: 0.065, segments: 12, rings: 8):
+        scale(0.75, 1.35, 0.35)
+        move(-0.19, 4.72, z_mata)
+        color(warna)
+        name("mata_kiri")
+    push(bagian, mata_kiri)
+
+    create mata_kanan = sphere(radius: 0.065, segments: 12, rings: 8):
+        scale(0.75, 1.35, 0.35)
+        move(0.19, 4.72, z_mata)
+        color(warna)
+        name("mata_kanan")
+    push(bagian, mata_kanan)
+
+    // Lengkung senyum mengikuti permukaan depan silinder kepala
+    for i in 0..7 {
+        create t = (i - 3) / 3
+        create sx = t * 0.24
+        create sy = 4.41 + 0.08 * t * t
+        create sz = sqrt(r_kepala * r_kepala - sx * sx) + 0.015
+        create titik = sphere(radius: 0.036, segments: 10, rings: 8):
+            scale(1.15, 0.9, 0.45)
+            move(sx, sy, sz)
+            color(warna)
+            name("senyum_" + str(i + 1))
+        push(bagian, titik)
+    }
+
+    return merge(bagian)
+}
+
+// Kaki kiri & kanan (menapak di y = 0)
+create kaki_kiri = cube(0.96, 1.98, 0.96):
+    move(-0.52, 0.99, 0)
+    color(celana)
+    name("kaki_kiri")
+
+create kaki_kanan = cube(0.96, 1.98, 0.96):
+    move(0.52, 0.99, 0)
+    color(celana)
+    name("kaki_kanan")
+
+// Badan (torso)
+create badan = cube(2.0, 2.0, 1.0):
+    move(0, 3.0, 0)
+    color(baju)
+    name("badan")
+
+// Lengan kiri & kanan
+create lengan_kiri = cube(0.96, 1.96, 0.96):
+    move(-1.52, 3.0, 0)
+    color(kulit)
+    name("lengan_kiri")
+
+create lengan_kanan = cube(0.96, 1.96, 0.96):
+    move(1.52, 3.0, 0)
+    color(kulit)
+    name("lengan_kanan")
+
+// Kepala & wajah klasik
+create kepala = buat_kepala(kulit)
+create ekspresi = buat_wajah(wajah)
+
+// Gabungkan seluruh avatar & ekspor berwarna (.glb + .obj/.mtl)
+create noob = merge(
+    kaki_kiri,
+    kaki_kanan,
+    badan,
+    lengan_kiri,
+    lengan_kanan,
+    kepala,
+    ekspresi
+):
+    info()
+    export("out/roblox_noob.glb")
+    export("out/roblox_noob.obj")

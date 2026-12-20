@@ -1,0 +1,18 @@
+---
+description: NodeLang (.node) language rules, built-ins, and repo conventions
+globs:
+  - "**/*.node"
+  - "nodelang/**/*.py"
+  - "editors/**/*"
+alwaysApply: true
+---
+
+See `AGENTS.md` for the full NodeLang specification and repository map.
+
+Key rules:
+- Write `.node` code with `create x = expr:` followed by indented pipeline steps (or `->` / `|>`).
+- Use `fn`, `if`/`else`, and `for i in 0..n` with curly braces `{ ... }`. Never use `def`, `while`, `class`, `import`, f-strings, or `mesh.method(...)`.
+- Primitives: `cube`, `sphere`, `cylinder`, `cone`, `pyramid`, `plane`.
+- Transforms/Scene: `move`/`translate`, `rotate` (degrees), `scale`, `name`, `color` (`"#RRGGBB"`, name, or RGB `0..1`/`0..255`), `merge`, `group`, `export` (13 native formats), `load` (`.obj`/`.stl`/`.off`/`.ply`), `info`.
+- Keep `nodelang/` zero-dependency Python stdlib and keep built-ins synced with `nodelang/lsp_server.py` and `editors/vscode/languageData.js`.
+- Verify changes with `python -m unittest discover -s tests -v`.

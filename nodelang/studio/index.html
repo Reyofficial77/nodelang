@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NodeLang 3D Studio</title>
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/logo.png" alt="NodeLang" class="brand-logo">
+      <span class="brand-title">NodeLang <span class="brand-badge">Studio</span></span>
+    </div>
+
+    <div class="workspace-bar">
+      <span class="ws-label" id="workspacePath" title="Active workspace folder">...</span>
+      <button class="btn btn-subtle" id="btnChooseFolder" title="Choose workspace folder">Open Folder</button>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="segmented" role="group" aria-label="Layout">
+        <button class="seg-btn active" data-layout="split" title="Split view">Split</button>
+        <button class="seg-btn" data-layout="editor" title="Code editor only">Editor</button>
+        <button class="seg-btn" data-layout="viewer" title="3D viewer only">Viewer</button>
+      </div>
+
+      <label class="toggle-pill" title="Auto-update 3D preview while typing">
+        <input type="checkbox" id="chkLive" checked>
+        <span>Live</span>
+      </label>
+
+      <button class="btn btn-primary" id="btnRun" title="Run script (Ctrl+Enter)">Run</button>
+
+      <div class="export-group">
+        <select id="exportFormat" class="select" title="Export format"></select>
+        <button class="btn btn-subtle" id="btnExport" title="Download 3D file">Export</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="studio layout-split" id="studioMain">
+    <!-- Left Sidebar: Files & Meshes (3dviewer.net style) -->
+    <aside class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" data-tab="files">Files</button>
+        <button class="tab-btn" data-tab="meshes">Meshes <span class="count-badge" id="meshCountBadge">0</span></button>
+      </div>
+
+      <div class="tab-panel active" id="panelFiles">
+        <div class="panel-actions">
+          <button class="btn btn-xs" id="btnNewFile">+ New .node</button>
+          <button class="btn btn-xs btn-ghost" id="btnRefreshFiles" title="Refresh workspace">Refresh</button>
+        </div>
+
+        <div class="file-section">
+          <div class="section-title">NodeLang Scripts (.node)</div>
+          <ul class="file-list" id="nodeFileList"></ul>
+        </div>
+
+        <div class="file-section">
+          <div class="section-title">3D Models</div>
+          <ul class="file-list" id="modelFileList"></ul>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panelMeshes">
+        <div class="panel-actions">
+          <button class="btn btn-xs" id="btnShowAllParts">Show All</button>
+          <button class="btn btn-xs btn-ghost" id="btnHideAllParts">Hide All</button>
+        </div>
+        <ul class="mesh-list" id="meshList"></ul>
+      </div>
+    </aside>
+
+    <!-- Code Editor Pane -->
+    <section class="editor-pane" id="editorPane">
+      <div class="pane-header">
+        <span class="active-file" id="activeFileLabel">untitled.node</span>
+        <div class="pane-header-right">
+          <span class="dirty-dot hidden" id="dirtyDot" title="Unsaved changes"></span>
+          <button class="btn btn-xs btn-ghost" id="btnSave" title="Save file (Ctrl+S)">Save</button>
+        </div>
+      </div>
+
+      <div class="editor-shell">
+        <div class="gutter" id="editorGutter">1</div>
+        <div class="editor-stack">
+          <pre class="editor-highlight" id="editorHighlight" aria-hidden="true"></pre>
+          <textarea
+            id="codeEditor"
+            class="editor-input"
+            spellcheck="false"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            aria-label="NodeLang code editor"
+          ></textarea>
+          <ul class="autocomplete hidden" id="autocompleteMenu"></ul>
+        </div>
+      </div>
+
+      <div class="editor-status" id="editorStatus">
+        <span class="status-ok" id="statusText">Ready</span>
+        <span class="status-cursor" id="cursorPos">Ln 1, Col 1</span>
+      </div>
+    </section>
+
+    <!-- 3D Viewer Pane (3dviewer.net inspired) -->
+    <section class="viewer-pane" id="viewerPane">
+      <div class="viewer-toolbar">
+        <div class="vt-group">
+          <button class="vt-btn" data-cam="iso" title="Isometric view">Iso</button>
+          <button class="vt-btn" data-cam="front" title="Front (+Z) view">Front</button>
+          <button class="vt-btn" data-cam="top" title="Top (+Y) view">Top</button>
+          <button class="vt-btn" data-cam="right" title="Right (+X) view">Right</button>
+          <button class="vt-btn" data-cam="fit" title="Fit model in view">Fit</button>
+        </div>
+        <div class="vt-sep"></div>
+        <div class="vt-group">
+          <button class="vt-btn active" id="btnGrid" title="Toggle floor grid">Grid</button>
+          <button class="vt-btn active" id="btnAxes" title="Toggle XYZ axes">Axes</button>
+          <button class="vt-btn" id="btnWireframe" title="Toggle wireframe overlay">Wire</button>
+          <button class="vt-btn" id="btnAutoRotate" title="Toggle turntable rotation">Spin</button>
+          <button class="vt-btn" id="btnThemeBg" title="Toggle dark/light viewport background">Bg</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="glCanvas"></canvas>
+        <div class="viewer-overlay hidden" id="viewerMessage"></div>
+        <div class="viewer-hud" id="viewerHud">
+          <span id="hudParts">Parts: 0</span>
+          <span id="hudVerts">Verts: 0</span>
+          <span id="hudFaces">Faces: 0</span>
+          <span id="hudSize">Size: 0 × 0 × 0</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Workspace Folder Picker Modal -->
+  <div class="modal-backdrop hidden" id="folderModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Select Workspace Folder</h3>
+        <button class="btn btn-xs btn-ghost" id="btnCloseModal">✕</button>
+      </div>
+      <div class="modal-path-row">
+        <input type="text" id="browsePathInput" class="text-input" placeholder="Enter folder path...">
+        <button class="btn btn-subtle" id="btnBrowseUp">Up</button>
+        <button class="btn btn-subtle" id="btnBrowseGo">Go</button>
+      </div>
+      <ul class="dir-list" id="browseDirList"></ul>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnCancelFolder">Cancel</button>
+        <button class="btn btn-primary" id="btnConfirmFolder">Use This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/viewer3d.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

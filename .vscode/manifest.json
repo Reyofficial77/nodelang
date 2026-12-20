@@ -1,0 +1,79 @@
+{
+  "id": "nodelang.nodelang",
+  "name": "NodeLang",
+  "version": "0.4.0",
+  "publisher": "nodelang",
+  "repository": "https://github.com/Reyofficial77/nodelang",
+  "description": "NodeLang (.node) 3D-modeling language extension metadata: custom logo, syntax highlighting, smart autocomplete, snippets, LSP, and native 3D formats.",
+  "language": {
+    "id": "nodelang",
+    "aliases": [
+      "NodeLang",
+      "nodelang"
+    ],
+    "extensions": [
+      ".node"
+    ],
+    "lineComments": [
+      "//",
+      "#"
+    ],
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "tabSize": 4
+  },
+  "icons": {
+    "logo": "../logo/node-lang.png",
+    "extensionIcon": "../editors/vscode/icons/node-lang.png",
+    "iconTheme": "../editors/vscode/icons/nodelang-icon-theme.json"
+  },
+  "vscode": {
+    "packageJson": "../editors/vscode/package.json",
+    "vsix": "../editors/vscode/dist/nodelang-0.4.0.vsix",
+    "entry": "../editors/vscode/extension.js",
+    "grammar": "../editors/vscode/syntaxes/nodelang.tmLanguage.json",
+    "languageConfiguration": "../editors/vscode/language-configuration.json",
+    "snippets": "../editors/vscode/snippets/nodelang.code-snippets"
+  },
+  "lsp": {
+    "command": "nodelang",
+    "args": [
+      "lsp"
+    ],
+    "fallbackCommand": "python",
+    "fallbackArgs": [
+      "-m",
+      "nodelang",
+      "lsp"
+    ],
+    "transport": "stdio"
+  },
+  "formats": {
+    "export": [
+      ".obj",
+      ".glb",
+      ".gltf",
+      ".stl",
+      ".ply",
+      ".3mf",
+      ".dae",
+      ".usda",
+      ".off",
+      ".x3d",
+      ".dxf",
+      ".scad",
+      ".xyz"
+    ],
+    "import": [
+      ".obj",
+      ".stl",
+      ".off",
+      ".ply",
+      ".glb",
+      ".gltf",
+      ".3mf"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://zed.dev/schema/icon_themes/v0.2.0.json",
+  "name": "NodeLang Icons",
+  "author": "NodeLang",
+  "themes": [
+    {
+      "name": "NodeLang Icons (Dark)",
+      "appearance": "dark",
+      "directory_icons": {
+        "collapsed": "./icons/folder.svg",
+        "expanded": "./icons/folder-open.svg"
+      },
+      "file_suffixes": {
+        "node": "nodelang"
+      },
+      "file_icons": {
+        "default": { "path": "./icons/file.svg" },
+        "nodelang": { "path": "./icons/node-lang-dark.svg" }
+      }
+    },
+    {
+      "name": "NodeLang Icons (Light)",
+      "appearance": "light",
+      "directory_icons": {
+        "collapsed": "./icons/folder.svg",
+        "expanded": "./icons/folder-open.svg"
+      },
+      "file_suffixes": {
+        "node": "nodelang"
+      },
+      "file_icons": {
+        "default": { "path": "./icons/file.svg" },
+        "nodelang": { "path": "./icons/node-lang.svg" }
+      }
+    }
+  ]
+}

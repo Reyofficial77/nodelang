@@ -1,0 +1,10 @@
+# Windsurf Rules — NodeLang
+
+Always follow `AGENTS.md` as the single source of truth for NodeLang (`.node`).
+
+- Write `.node` scripts using `create name = expr:` with indented pipeline steps (or `->` / `|>`).
+- Use `{ ... }` braces for `fn`, `if`/`else`, and `for i in 0..n` (`0..=n`). Never use `def`, `class`, `while`, `import`, f-strings, or `mesh.method(...)`.
+- Coordinate system: right-handed Y-up, outward CCW winding, immutable `Mesh`.
+- Keep `nodelang/` zero-dependency Python stdlib only. Keep built-ins synchronized across `nodelang/interpreter.py`, `nodelang/lsp_server.py`, `editors/vscode/languageData.js`, `editors/vscode/syntaxes/nodelang.tmLanguage.json`, and `editors/zed/languages/nodelang/highlights.scm`.
+- Leave legacy `node.py`, `cube.py`, and `cube.obj` untouched.
+- Verify with `python -m unittest discover -s tests -v`.

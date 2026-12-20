@@ -1,0 +1,21 @@
+{
+  "iconDefinitions": {
+    "_nodelang": {
+      "iconPath": "./node-lang.png"
+    }
+  },
+  "fileExtensions": {
+    "node": "_nodelang"
+  },
+  "languageIds": {
+    "nodelang": "_nodelang"
+  },
+  "light": {
+    "fileExtensions": {
+      "node": "_nodelang"
+    },
+    "languageIds": {
+      "nodelang": "_nodelang"
+    }
+  }
+}

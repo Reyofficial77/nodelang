@@ -1,0 +1,87 @@
+{
+  "name": "nodelang",
+  "displayName": "NodeLang",
+  "description": "NodeLang (.node) language support: custom 3D cube-node logo, syntax highlighting, smart autocomplete, signature help, hover docs, and quick run.",
+  "version": "0.4.0",
+  "publisher": "nodelang",
+  "homepage": "https://github.com/Reyofficial77/nodelang",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Reyofficial77/nodelang"
+  },
+  "icon": "icons/node-lang.png",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "nodelang",
+    "node",
+    "3d",
+    "modeling",
+    "obj",
+    "procedural"
+  ],
+  "activationEvents": [
+    "onLanguage:nodelang"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "nodelang",
+        "aliases": [
+          "NodeLang",
+          "nodelang"
+        ],
+        "extensions": [
+          ".node"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/node-lang.png",
+          "dark": "./icons/node-lang.png"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "nodelang",
+        "scopeName": "source.nodelang",
+        "path": "./syntaxes/nodelang.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "nodelang",
+        "path": "./snippets/nodelang.code-snippets"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "nodelang-icons",
+        "label": "NodeLang Icons",
+        "path": "./icons/nodelang-icon-theme.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "nodelang.runFile",
+        "title": "NodeLang: Run Current .node File",
+        "icon": "$(play)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "nodelang.runFile",
+          "when": "resourceLangId == nodelang",
+          "group": "navigation"
+        }
+      ]
+    }
+  }
+}

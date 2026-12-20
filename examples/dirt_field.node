@@ -1,0 +1,10 @@
+// Contoh penggunaan template(), pub(True), import(), clone(), count(), dan area()
+// Coba ganti area(expand) dengan: grid, line, stack, wall, circle, spiral, hex, scatter, terrain, cube_grid
+
+create blok = import("dirt_block")
+
+clone(blok):
+    count(25)
+    area(expand)
+    info()
+    export("out/dirt_field.glb")

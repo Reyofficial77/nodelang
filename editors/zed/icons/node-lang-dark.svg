@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Isometric hexagon cube matching logo/node-lang.png with crisp outline for dark sidebars -->
+  <polygon points="32,2 62,17 62,47 32,62 2,47 2,17" fill="#D4D4D4" stroke="#F8FAFC" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Inner cube Y axes -->
+  <line x1="32" y1="2" x2="32" y2="33" stroke="#000000" stroke-width="2"/>
+  <line x1="32" y1="33" x2="2" y2="47" stroke="#000000" stroke-width="2"/>
+  <line x1="32" y1="33" x2="62" y2="47" stroke="#000000" stroke-width="2"/>
+  <!-- Bold geometric N matching logo/node-lang.png -->
+  <path d="M19 45V20L45 45V20" stroke="#000000" stroke-width="6.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+</svg>

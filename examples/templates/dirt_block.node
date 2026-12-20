@@ -1,0 +1,14 @@
+// Template blok tanah bergaya Minecraft yang dapat di-import dari file lain
+pub(True)
+
+create tanah = cube(1.0, 0.78, 1.0):
+    move(0, 0.39, 0)
+    color("#8B5A2B")
+    name("dirt")
+
+create rumput = cube(1.0, 0.22, 1.0):
+    move(0, 0.89, 0)
+    color("#55AA44")
+    name("grass")
+
+template(tanah, rumput)

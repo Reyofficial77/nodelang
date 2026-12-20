@@ -1,0 +1,9 @@
+__pycache__/
+.env
+out/
+*.egg-info/
+build/
+editors/vscode/dist/
+editors/zed/target/
+editors/zed/grammars/
+editors/zed/*.wasm

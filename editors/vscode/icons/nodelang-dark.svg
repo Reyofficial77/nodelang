@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <!-- Isometric 3D cube faces -->
+  <polygon points="16,4 27,10.2 16,16.4 5,10.2" fill="#38BDF8"/>
+  <polygon points="5,10.2 16,16.4 16,28 5,21.8" fill="#6366F1"/>
+  <polygon points="27,10.2 16,16.4 16,28 27,21.8" fill="#0EA5E9"/>
+  <!-- Crisp wireframe edges -->
+  <path d="M16 4L27 10.2V21.8L16 28L5 21.8V10.2L16 4Z" stroke="#E0F2FE" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M5 10.2L16 16.4L27 10.2M16 16.4V28" stroke="#E0F2FE" stroke-width="1.1" stroke-linejoin="round"/>
+  <!-- Glowing corner node dots -->
+  <circle cx="16" cy="4" r="2.2" fill="#F8FAFC" stroke="#0284C7" stroke-width="0.9"/>
+  <circle cx="27" cy="10.2" r="2.1" fill="#F8FAFC" stroke="#0284C7" stroke-width="0.9"/>
+  <circle cx="5" cy="10.2" r="2.1" fill="#F8FAFC" stroke="#4F46E5" stroke-width="0.9"/>
+  <circle cx="16" cy="16.4" r="2.3" fill="#F8FAFC" stroke="#4338CA" stroke-width="0.9"/>
+  <circle cx="16" cy="28" r="2.1" fill="#F8FAFC" stroke="#4338CA" stroke-width="0.9"/>
+  <circle cx="5" cy="21.8" r="1.9" fill="#F8FAFC" stroke="#4F46E5" stroke-width="0.8"/>
+  <circle cx="27" cy="21.8" r="1.9" fill="#F8FAFC" stroke="#0284C7" stroke-width="0.8"/>
+</svg>

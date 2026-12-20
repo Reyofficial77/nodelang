@@ -1,0 +1,212 @@
+{
+  "Cube": {
+    "prefix": "cube",
+    "body": [
+      "cube(${1:2})"
+    ],
+    "description": "Create a centered cube primitive"
+  },
+  "Box (width, height, depth)": {
+    "prefix": "box",
+    "body": [
+      "cube(${1:4}, ${2:2}, ${3:4})"
+    ],
+    "description": "Create a rectangular box primitive"
+  },
+  "Sphere": {
+    "prefix": "sphere",
+    "body": [
+      "sphere(radius: ${1:1.0}, segments: ${2:16}, rings: ${3:12})"
+    ],
+    "description": "Create a UV sphere primitive"
+  },
+  "Cylinder": {
+    "prefix": "cylinder",
+    "body": [
+      "cylinder(radius: ${1:1.0}, height: ${2:2.0}, segments: ${3:24})"
+    ],
+    "description": "Create a cylinder primitive"
+  },
+  "Cone": {
+    "prefix": "cone",
+    "body": [
+      "cone(radius: ${1:1.0}, height: ${2:2.0}, segments: ${3:24})"
+    ],
+    "description": "Create a cone primitive"
+  },
+  "Pyramid": {
+    "prefix": "pyramid",
+    "body": [
+      "pyramid(base: ${1:2.0}, height: ${2:2.0}, sides: ${3:4})"
+    ],
+    "description": "Create an n-sided pyramid primitive"
+  },
+  "Plane": {
+    "prefix": "plane",
+    "body": [
+      "plane(width: ${1:10.0}, depth: ${2:10.0}, subdivisions: ${3:4})"
+    ],
+    "description": "Create a horizontal XZ plane primitive"
+  },
+  "Pipe move": {
+    "prefix": "pmove",
+    "body": [
+      "-> move(${1:0}, ${2:0}, ${3:0})"
+    ],
+    "description": "Pipe move transform"
+  },
+  "Pipe rotate": {
+    "prefix": "prot",
+    "body": [
+      "-> rotate(${1:0}, ${2:0}, ${3:0})"
+    ],
+    "description": "Pipe rotate transform (degrees)"
+  },
+  "Pipe scale": {
+    "prefix": "pscale",
+    "body": [
+      "-> scale(${1:1}, ${2:1}, ${3:1})"
+    ],
+    "description": "Pipe scale transform"
+  },
+  "Pipe name": {
+    "prefix": "pname",
+    "body": [
+      "name(\"${1:object}\")"
+    ],
+    "description": "Set object name in pipeline"
+  },
+  "Pipe color": {
+    "prefix": "pcolor",
+    "body": [
+      "color(\"${1:#F5CD30}\")"
+    ],
+    "description": "Apply hex or named color in pipeline"
+  },
+  "Pipe export": {
+    "prefix": "pexp",
+    "body": [
+      "export(\"out/${1:model}.${2|obj,glb,gltf,stl,ply,3mf,dae,usda,off,x3d,dxf,scad,xyz|}\")"
+    ],
+    "description": "Export mesh to any supported 3D format"
+  },
+  "Load Mesh": {
+    "prefix": "load",
+    "body": [
+      "create ${1:model} = load(\"${2:models/part.obj}\"):"
+    ],
+    "description": "Load a mesh from .obj, .stl, .off, or .ply"
+  },
+  "Publish Template": {
+    "prefix": "template",
+    "body": [
+      "pub(True)",
+      "",
+      "create ${1:part} = cube(${2:1}):",
+      "    color(\"${3:#8B5A2B}\")",
+      "    name(\"${1:part}\")",
+      "",
+      "template(${1:part})"
+    ],
+    "description": "Define and publish a reusable 3D template"
+  },
+  "Clone in Area": {
+    "prefix": "clone",
+    "body": [
+      "clone(${1:obj}):",
+      "    count(${2:25})",
+      "    area(${3|expand,grid,line,stack,wall,circle,spiral,hex,scatter,terrain,cube_grid|})"
+    ],
+    "description": "Clone object without overlap inside an area layout"
+  },
+  "Create Object Pipeline": {
+    "prefix": "create",
+    "body": [
+      "create ${1:objek} = ${2|cube(2),sphere(1),cylinder(1, 2),cone(1, 2),pyramid(2, 2),plane(10, 10)|}:",
+      "    move(${3:0}, ${4:0}, ${5:0})",
+      "    name(\"${1:objek}\")"
+    ],
+    "description": "Create a named 3D object with an indented pipeline block"
+  },
+  "Full Pipeline": {
+    "prefix": "pipe",
+    "body": [
+      "${1|cube(2),sphere(1),cylinder(1, 2),cone(1, 2),pyramid(2, 2),plane(10, 10)|}:",
+      "    move(${2:0}, ${3:0}, ${4:0})",
+      "    name(\"${5:model}\")",
+      "    export(\"out/${6:model}.obj\")"
+    ],
+    "description": "Full primitive indented pipeline"
+  },
+  "Let Variable": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name} = ${2:value}"
+    ],
+    "description": "Declare a variable"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:nama}(${2:param = 1.0}) {",
+      "  ${3:return cube(param)}",
+      "}"
+    ],
+    "description": "Declare a NodeLang function"
+  },
+  "For Range": {
+    "prefix": "for",
+    "body": [
+      "for ${1:i} in ${2:0}..${3:6} {",
+      "  $0",
+      "}"
+    ],
+    "description": "For loop over exclusive range"
+  },
+  "For Inclusive Range": {
+    "prefix": "fori",
+    "body": [
+      "for ${1:i} in ${2:0}..=${3:5} {",
+      "  $0",
+      "}"
+    ],
+    "description": "For loop over inclusive range"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition} {",
+      "  $0",
+      "}"
+    ],
+    "description": "If statement"
+  },
+  "If Else": {
+    "prefix": "ife",
+    "body": [
+      "if ${1:condition} {",
+      "  $2",
+      "} else {",
+      "  $0",
+      "}"
+    ],
+    "description": "If/else statement"
+  },
+  "Scene Starter Template": {
+    "prefix": "scene",
+    "body": [
+      "// ${1:Scene description}",
+      "",
+      "create tanah = plane(${2:12}, ${3:12}, subdivisions: 4):",
+      "    name(\"tanah\")",
+      "",
+      "create badan = cube(${4:2}):",
+      "    move(0, 1, 0)",
+      "    name(\"badan\")",
+      "",
+      "merge(tanah, badan):",
+      "    export(\"out/${5:scene}.obj\")"
+    ],
+    "description": "Multi-object scene template"
+  }
+}

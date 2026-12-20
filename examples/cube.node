@@ -1,0 +1,5 @@
+// Contoh paling sederhana di NodeLang (setara dengan cube.py)
+cube(4):
+    move(4, 4, 4)
+    name("kubus")
+    export("out/cube.obj")

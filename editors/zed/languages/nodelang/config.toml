@@ -1,0 +1,14 @@
+name = "NodeLang"
+grammar = "rust"
+path_suffixes = ["node"]
+line_comments = ["// ", "# "]
+block_comment = { start = "/*", prefix = " * ", end = "*/", tab_size = 1 }
+tab_size = 4
+hard_tabs = false
+completion_query_characters = [":", ">", "."]
+brackets = [
+    { start = "{", end = "}", close = true, newline = true },
+    { start = "[", end = "]", close = true, newline = true },
+    { start = "(", end = ")", close = true, newline = true },
+    { start = "\"", end = "\"", close = true, newline = false, not_in = ["comment", "string"] },
+]
