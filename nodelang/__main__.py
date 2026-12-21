@@ -58,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
         "lsp",
         "server",
         "src",
+        "src-cli",
+        "setup",
+        "migrate",
         "install-shell",
         "uninstall-shell",
         "shell-hook",
@@ -101,13 +104,43 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="Server action",
     )
-    p_server.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
-    p_server.add_argument("--port", type=int, default=6969, help="Bind port (default: 6969)")
+    p_server.add_argument("--host", default=None, help="Bind host (default: saved config or 127.0.0.1)")
+    p_server.add_argument("--port", type=int, default=None, help="Bind port (default: saved config or 6969)")
     p_server.add_argument("--dir", default=None, help="Initial workspace folder")
     p_server.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
 
     p_src = sub.add_parser("src", help="Launch NodeLang Server Resource Control (SRC) desktop UI")
     p_src.add_argument("--config", default=None, help="Optional path to custom servers.json config")
+
+    p_src_cli = sub.add_parser("src-cli", help="Launch interactive terminal SRC UI (arrow keys + Enter)")
+    p_src_cli.add_argument("--config", default=None, help="Optional path to custom servers.json config")
+    p_src_cli.add_argument("--once", action="store_true", help="Render one frame and exit")
+
+    sub.add_parser("setup", help="Run interactive configuration wizard (port, host, workspace, shell hook)")
+
+    p_migrate = sub.add_parser(
+        "migrate",
+        help="Compile .node files to Node Rust (.nodest) format",
+    )
+    p_migrate.add_argument(
+        "target_lang",
+        choices=("rust",),
+        nargs="?",
+        default="rust",
+        help="Migration target (default: rust)",
+    )
+    p_migrate.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target .node file or workspace directory (default: current directory)",
+    )
+    p_migrate.add_argument(
+        "-o",
+        "--out",
+        default=None,
+        help="Optional output directory for compiled .nodest files",
+    )
 
     p_install = sub.add_parser(
         "install-shell",
@@ -150,25 +183,79 @@ def main(argv: list[str] | None = None) -> int:
 
         return launch_src_gui(config_path=Path(ns.config) if ns.config else None)
 
+    if ns.command == "src-cli":
+        from .src_cli import launch_src_cli
+
+        return launch_src_cli(
+            config_path=Path(ns.config) if ns.config else None,
+            once=bool(ns.once),
+        )
+
+    if ns.command == "setup":
+        from .config import run_setup_wizard
+
+        run_setup_wizard()
+        return 0
+
+    if ns.command == "migrate":
+        from .migrate import migrate_to_rust
+
+        target_path = Path(ns.path)
+        out_dir = Path(ns.out) if ns.out else None
+        try:
+            summary = migrate_to_rust(target_path, out_dir=out_dir)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        for src, dst in summary.compiled:
+            print(f"Compiled {src} -> {dst}")
+        for skipped in summary.skipped:
+            print(f"Skipped  {skipped} (no mesh produced)")
+        for failed, err in summary.failed:
+            print(f"Failed   {failed}: {err}", file=sys.stderr)
+
+        if not summary.compiled and not summary.skipped and not summary.failed:
+            print(f"No .node files found in '{target_path}'.")
+            return 0
+
+        print(
+            f"Migration complete: {len(summary.compiled)} compiled, "
+            f"{len(summary.skipped)} skipped, {len(summary.failed)} failed."
+        )
+        return 1 if summary.failed else 0
+
     if ns.command == "server":
+        from .config import load_user_config
         from .server import restart_studio_server, server_status, start_studio_server, stop_studio_server
 
+        user_cfg = load_user_config()
+        host = ns.host if ns.host is not None else str(user_cfg["host"])
+        port = ns.port if ns.port is not None else int(user_cfg["port"])
+        if ns.dir is not None:
+            ws_dir = Path(ns.dir)
+        elif str(user_cfg.get("workspace") or "").strip():
+            ws_dir = Path(str(user_cfg["workspace"]))
+        else:
+            ws_dir = Path.cwd()
+        open_browser = (not ns.no_open) and bool(user_cfg.get("open_browser", True))
+
         if ns.action == "status":
-            return server_status(ns.host, ns.port)
+            return server_status(host, port)
         if ns.action == "stop":
-            return stop_studio_server(ns.host, ns.port)
+            return stop_studio_server(host, port)
         if ns.action == "restart":
             return restart_studio_server(
-                workspace_dir=Path(ns.dir) if ns.dir else Path.cwd(),
-                host=ns.host,
-                port=ns.port,
-                open_browser=not ns.no_open,
+                workspace_dir=ws_dir,
+                host=host,
+                port=port,
+                open_browser=open_browser,
             )
         return start_studio_server(
-            workspace_dir=Path(ns.dir) if ns.dir else Path.cwd(),
-            host=ns.host,
-            port=ns.port,
-            open_browser=not ns.no_open,
+            workspace_dir=ws_dir,
+            host=host,
+            port=port,
+            open_browser=open_browser,
         )
 
     try:

@@ -1,0 +1,9 @@
+.vscode/**
+.vscode-test/**
+__pycache__/**
+dist/**
+*.vsix
+build_vsix.py
+icons/nodelang-icon.png
+icons/nodelang-dark.svg
+icons/nodelang-light.svg

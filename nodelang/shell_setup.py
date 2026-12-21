@@ -20,6 +20,18 @@ node() {{
       command nodelang "$@"
       return $?
       ;;
+    *.ns|*.NS)
+      command node-rust run "$@"
+      return $?
+      ;;
+    migrate)
+      command nodelang "$@"
+      return $?
+      ;;
+    import)
+      command node-rust "$@"
+      return $?
+      ;;
     server)
       case "${{2:-}}" in
         start|stop|restart|status)
@@ -28,7 +40,7 @@ node() {{
           ;;
       esac
       ;;
-    src)
+    src|src-cli|setup)
       command nodelang "$@"
       return $?
       ;;
@@ -36,6 +48,10 @@ node() {{
       case "${{2:-}}" in
         *.node|*.NODE)
           command nodelang "$@"
+          return $?
+          ;;
+        *.ns|*.NS)
+          command node-rust "$@"
           return $?
           ;;
       esac
@@ -50,14 +66,26 @@ function node --wraps=node
     if test (count $argv) -ge 1; and string match -qi '*.node' -- $argv[1]
         command nodelang $argv
         return $status
+    else if test (count $argv) -ge 1; and string match -qi '*.ns' -- $argv[1]
+        command node-rust run $argv
+        return $status
+    else if test (count $argv) -ge 1; and test "$argv[1]" = "migrate"
+        command nodelang $argv
+        return $status
+    else if test (count $argv) -ge 1; and test "$argv[1]" = "import"
+        command node-rust $argv
+        return $status
     else if test (count $argv) -ge 2; and test "$argv[1]" = "server"; and contains -- $argv[2] start stop restart status
         command nodelang $argv
         return $status
-    else if test (count $argv) -ge 1; and test "$argv[1]" = "src"
+    else if test (count $argv) -ge 1; and contains -- $argv[1] src src-cli setup
         command nodelang $argv
         return $status
     else if test (count $argv) -ge 2; and contains -- $argv[1] run tokens ast; and string match -qi '*.node' -- $argv[2]
         command nodelang $argv
+        return $status
+    else if test (count $argv) -ge 2; and test "$argv[1]" = "run"; and string match -qi '*.ns' -- $argv[2]
+        command node-rust $argv
         return $status
     end
     command node $argv
@@ -66,20 +94,36 @@ end
 
 _POWERSHELL_HOOK = f"""{MARKER_START}
 function node {{
-    $isNodeLang = $false
-    if ($args.Count -ge 1 -and ($args[0] -is [string]) -and $args[0].ToLower().EndsWith('.node')) {{
-        $isNodeLang = $true
-    }} elseif ($args.Count -ge 2 -and ($args[0] -is [string]) -and ($args[0].ToLower() -eq 'server') -and ($args[1] -in @('start', 'stop', 'restart', 'status'))) {{
-        $isNodeLang = $true
-    }} elseif ($args.Count -ge 1 -and ($args[0] -is [string]) -and ($args[0].ToLower() -eq 'src')) {{
-        $isNodeLang = $true
-    }} elseif ($args.Count -ge 2 -and ($args[0] -in @('run', 'tokens', 'ast')) -and ($args[1] -is [string]) -and $args[1].ToLower().EndsWith('.node')) {{
-        $isNodeLang = $true
-    }}
-
-    if ($isNodeLang) {{
-        & nodelang @args
-        return
+    if ($args.Count -ge 1 -and ($args[0] -is [string])) {{
+        $first = $args[0].ToLower()
+        if ($first.EndsWith('.node')) {{
+            & nodelang @args
+            return
+        }}
+        if ($first.EndsWith('.ns')) {{
+            & node-rust run @args
+            return
+        }}
+        if ($first -in @('migrate', 'src', 'src-cli', 'setup')) {{
+            & nodelang @args
+            return
+        }}
+        if ($first -eq 'import') {{
+            & node-rust @args
+            return
+        }}
+        if ($args.Count -ge 2 -and $first -eq 'server' -and ($args[1] -in @('start', 'stop', 'restart', 'status'))) {{
+            & nodelang @args
+            return
+        }}
+        if ($args.Count -ge 2 -and ($first -in @('run', 'tokens', 'ast')) -and ($args[1] -is [string]) -and $args[1].ToLower().EndsWith('.node')) {{
+            & nodelang @args
+            return
+        }}
+        if ($args.Count -ge 2 -and $first -eq 'run' -and ($args[1] -is [string]) -and $args[1].ToLower().EndsWith('.ns')) {{
+            & node-rust @args
+            return
+        }}
     }}
 
     $realNode = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue |

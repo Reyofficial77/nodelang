@@ -7,6 +7,10 @@ const {
   BUILTIN_MAP,
   KEYWORDS,
   EXPORT_EXTENSIONS,
+  NODERUST_BUILTINS,
+  NODERUST_BUILTIN_MAP,
+  NODERUST_KEYWORDS,
+  NODERUST_IMPORT_FORMATS,
   isPipeContext,
   isIndentedPipeContext,
   isExportStringContext,
@@ -28,9 +32,16 @@ const TOKEN_TYPES = [
 const TOKEN_MODIFIERS = ["declaration", "readonly", "defaultLibrary"];
 const SEMANTIC_LEGEND = new vscode.SemanticTokensLegend(TOKEN_TYPES, TOKEN_MODIFIERS);
 
-const KEYWORD_SET = new Set(["create", "let", "fn", "return", "if", "else", "for", "in", "true", "false", "True", "False", "null"]);
-const PRIMITIVE_SET = new Set(["cube", "sphere", "cylinder", "cone", "pyramid", "plane"]);
+const KEYWORD_SET = new Set(["create", "let", "fn", "return", "if", "else", "for", "in", "true", "false", "True", "False", "null", "import", "from", "to", "on_start", "on_update"]);
+const PRIMITIVE_SET = new Set(["cube", "sphere", "cylinder", "cone", "pyramid", "plane", "capsule", "torus"]);
 const CONSTANT_SET = new Set(["PI", "pi", "TAU", "expand", "grid", "line", "stack", "wall", "circle", "spiral", "hex", "scatter", "terrain", "cube_grid"]);
+
+function langPack(languageId) {
+  if (languageId === "noderust") {
+    return { builtins: NODERUST_BUILTINS, map: NODERUST_BUILTIN_MAP, keywords: NODERUST_KEYWORDS, langId: "noderust" };
+  }
+  return { builtins: BUILTINS, map: BUILTIN_MAP, keywords: KEYWORDS, langId: "nodelang" };
+}
 
 function builtinKind(category) {
   switch (category) {
@@ -43,9 +54,9 @@ function builtinKind(category) {
   }
 }
 
-function formatBuiltinMarkdown(entry) {
+function formatBuiltinMarkdown(entry, langId = "nodelang") {
   const md = new vscode.MarkdownString();
-  md.appendCodeblock(entry.signature, "nodelang");
+  md.appendCodeblock(entry.signature, langId);
   md.appendMarkdown(`\n\n${entry.description}`);
   if (entry.params && entry.params.length > 0) {
     md.appendMarkdown("\n\n**Parameters:**\n");
@@ -56,13 +67,13 @@ function formatBuiltinMarkdown(entry) {
   }
   if (entry.example) {
     md.appendMarkdown("\n**Example:**\n");
-    md.appendCodeblock(entry.example, "nodelang");
+    md.appendCodeblock(entry.example, langId);
   }
   return md;
 }
 
-function getCallDoc(name, documentText) {
-  const builtin = BUILTIN_MAP.get(name);
+function getCallDoc(name, documentText, languageId = "nodelang") {
+  const builtin = langPack(languageId).map.get(name);
   if (builtin) return builtin;
   const { functions } = extractDocumentSymbols(documentText);
   const userFn = functions.find((f) => f.name === name);
@@ -72,7 +83,7 @@ function getCallDoc(name, documentText) {
       category: "user",
       signature: userFn.signature,
       params: userFn.params,
-      description: "User-defined NodeLang function in this file.",
+      description: languageId === "noderust" ? "User-defined Node Script function in this file." : "User-defined NodeLang function in this file.",
       example: null,
       pipeable: userFn.params.length > 0,
     };
@@ -197,7 +208,7 @@ function createSemanticTokensProvider() {
               builder.push(lineNum, i, len, TOKEN_TYPES.indexOf("variable"), 1 << TOKEN_MODIFIERS.indexOf("declaration"));
             } else if (/^\s*:(?!\s*(?:\/\/.*|#.*)?$)/.test(rest)) {
               builder.push(lineNum, i, len, TOKEN_TYPES.indexOf("parameter"), 0);
-            } else if (BUILTIN_MAP.has(word)) {
+            } else if (BUILTIN_MAP.has(word) || NODERUST_BUILTIN_MAP.has(word)) {
               builder.push(lineNum, i, len, TOKEN_TYPES.indexOf("function"), 1 << TOKEN_MODIFIERS.indexOf("defaultLibrary"));
             } else if (/^\s*\(/.test(rest)) {
               builder.push(lineNum, i, len, TOKEN_TYPES.indexOf("function"), 0);
@@ -246,10 +257,22 @@ function createCompletionProvider() {
   return {
     provideCompletionItems(document, position) {
       const items = [];
+      const pack = langPack(document.languageId);
       const linePrefix = document.lineAt(position).text.slice(0, position.character);
       const docText = document.getText();
       const textBefore = docText.slice(0, document.offsetAt(position));
       const { vars, functions } = extractDocumentSymbols(docText);
+
+      // Node Script `import <file> from <format>` format suggestions
+      if (document.languageId === "noderust" && /\bfrom\s+[A-Za-z]*$/.test(linePrefix)) {
+        for (const fmt of NODERUST_IMPORT_FORMATS) {
+          const item = new vscode.CompletionItem(fmt, vscode.CompletionItemKind.EnumMember);
+          item.detail = `Import format (${fmt})`;
+          item.sortText = `0_${fmt}`;
+          items.push(item);
+        }
+        return items;
+      }
 
       // 0. Inside export("... ."): suggest supported 3D file extensions
       if (isExportStringContext(linePrefix)) {
@@ -265,11 +288,11 @@ function createCompletionProvider() {
 
       // 1. Pipe context (`->`, `|>`, or indented line under `...:`): prioritize pipeable transforms & scene functions
       if (isPipeContext(linePrefix) || isIndentedPipeContext(textBefore)) {
-        for (const entry of BUILTINS) {
+        for (const entry of pack.builtins) {
           if (!entry.pipeable) continue;
           const item = new vscode.CompletionItem(entry.name, builtinKind(entry.category));
           item.detail = entry.signature;
-          item.documentation = formatBuiltinMarkdown(entry);
+          item.documentation = formatBuiltinMarkdown(entry, pack.langId);
           item.insertText = new vscode.SnippetString(entry.pipeSnippet || entry.snippet);
           item.sortText = `0_${entry.name}`;
           items.push(item);
@@ -289,7 +312,7 @@ function createCompletionProvider() {
       // 2. Inside a known call: suggest named parameter labels
       const call = findEnclosingCall(textBefore);
       if (call) {
-        const doc = getCallDoc(call.name, docText);
+        const doc = getCallDoc(call.name, docText, document.languageId);
         if (doc && doc.params.length > 0) {
           const startIdx = call.isPiped ? 1 : 0;
           for (let i = startIdx; i < doc.params.length; i += 1) {
@@ -307,10 +330,10 @@ function createCompletionProvider() {
       }
 
       // 3. General builtins
-      for (const entry of BUILTINS) {
+      for (const entry of pack.builtins) {
         const item = new vscode.CompletionItem(entry.name, builtinKind(entry.category));
         item.detail = entry.signature;
-        item.documentation = formatBuiltinMarkdown(entry);
+        item.documentation = formatBuiltinMarkdown(entry, pack.langId);
         item.insertText = new vscode.SnippetString(entry.snippet);
         const rank = entry.category === "primitive" ? "1" : entry.category === "transform" || entry.category === "scene" ? "2" : "3";
         item.sortText = `${rank}_${entry.name}`;
@@ -336,7 +359,7 @@ function createCompletionProvider() {
       }
 
       // 5. Keywords
-      for (const kw of KEYWORDS) {
+      for (const kw of pack.keywords) {
         const item = new vscode.CompletionItem(kw.name, vscode.CompletionItemKind.Keyword);
         item.detail = kw.detail;
         item.insertText = new vscode.SnippetString(kw.snippet);
@@ -355,15 +378,15 @@ function createHoverProvider() {
       const range = document.getWordRangeAtPosition(position, /[A-Za-z_][A-Za-z0-9_]*/);
       if (!range) return null;
       const word = document.getText(range);
-      const doc = getCallDoc(word, document.getText());
+      const doc = getCallDoc(word, document.getText(), document.languageId);
       if (!doc) return null;
       if (doc.category === "user") {
         const md = new vscode.MarkdownString();
-        md.appendCodeblock(`fn ${doc.signature}`, "nodelang");
+        md.appendCodeblock(`fn ${doc.signature}`, document.languageId);
         md.appendMarkdown(`\n\n${doc.description}`);
         return new vscode.Hover(md, range);
       }
-      return new vscode.Hover(formatBuiltinMarkdown(doc), range);
+      return new vscode.Hover(formatBuiltinMarkdown(doc, document.languageId), range);
     },
   };
 }
@@ -375,7 +398,7 @@ function createSignatureHelpProvider() {
       const call = findEnclosingCall(textBefore);
       if (!call) return null;
 
-      const doc = getCallDoc(call.name, document.getText());
+      const doc = getCallDoc(call.name, document.getText(), document.languageId);
       if (!doc || !doc.params || doc.params.length === 0) return null;
 
       const sig = new vscode.SignatureInformation(doc.signature, new vscode.MarkdownString(doc.description));
@@ -421,8 +444,25 @@ async function runActiveFile() {
   terminal.sendText(`nodelang "${filePath}"`);
 }
 
+async function runActiveNodeRustFile() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    vscode.window.showWarningMessage("Open a .ns file to run it with Node Rust.");
+    return;
+  }
+  const doc = editor.document;
+  if (doc.isDirty) {
+    await doc.save();
+  }
+  const filePath = doc.fileName;
+  const cwd = path.dirname(filePath);
+  const terminal = getOrCreateTerminal(cwd);
+  terminal.show(true);
+  terminal.sendText(`node-rust run "${filePath}"`);
+}
+
 function activate(context) {
-  const selector = { language: "nodelang" };
+  const selector = [{ language: "nodelang" }, { language: "noderust" }];
 
   context.subscriptions.push(
     vscode.languages.registerDocumentSemanticTokensProvider(
@@ -448,7 +488,8 @@ function activate(context) {
       "(",
       ","
     ),
-    vscode.commands.registerCommand("nodelang.runFile", runActiveFile)
+    vscode.commands.registerCommand("nodelang.runFile", runActiveFile),
+    vscode.commands.registerCommand("noderust.runFile", runActiveNodeRustFile)
   );
 }
 

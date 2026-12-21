@@ -8,3 +8,5 @@ editors/zed/target/
 editors/zed/grammars/
 editors/zed/*.wasm
 src/rust/target/
+node_modules/
+*.tgz

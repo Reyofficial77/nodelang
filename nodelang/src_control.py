@@ -36,10 +36,11 @@ DEFAULT_CONFIG_PATH = Path.home() / ".nodelang" / "servers.json"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REPO_LOGO = REPO_ROOT / "logo" / "node-lang.png"
 
-SERVER_TYPES: tuple[str, ...] = ("nodelang", "nodejs", "vite", "custom")
+SERVER_TYPES: tuple[str, ...] = ("nodelang", "noderust", "nodejs", "vite", "custom")
 
 TYPE_LABELS: dict[str, str] = {
     "nodelang": "NodeLang",
+    "noderust": "Node Rust",
     "nodejs": "Node.js",
     "vite": "Vite.js",
     "custom": "Custom",
@@ -51,6 +52,12 @@ SERVER_PRESETS: dict[str, dict[str, Any]] = {
         "host": "127.0.0.1",
         "port": 6969,
         "start_command": "",
+    },
+    "noderust": {
+        "name": "Node Rust",
+        "host": "127.0.0.1",
+        "port": 7070,
+        "start_command": "node-rust studio --host 127.0.0.1 --port 7070",
     },
     "nodejs": {
         "name": "Node.js API",
@@ -132,6 +139,8 @@ class ServerConfig:
     def monogram(self) -> str:
         if self.server_type == "nodelang":
             return "ND"
+        if self.server_type == "noderust":
+            return "NR"
         if self.server_type == "nodejs":
             return "JS"
         if self.server_type == "vite":
@@ -314,13 +323,28 @@ class ServerManager:
                     self._emit_log("WARN", f"Failed to read {self.config_path.name}: {exc}")
 
             if not loaded:
+                default_host = "127.0.0.1"
+                default_port = 6969
+                default_ws = _default_workspace()
+                if self.config_path == DEFAULT_CONFIG_PATH:
+                    try:
+                        from .config import load_user_config
+
+                        user_cfg = load_user_config()
+                        default_host = str(user_cfg["host"])
+                        default_port = int(user_cfg["port"])
+                        ws_candidate = str(user_cfg.get("workspace") or "").strip()
+                        if ws_candidate and Path(ws_candidate).expanduser().is_dir():
+                            default_ws = str(Path(ws_candidate).expanduser().resolve())
+                    except Exception:
+                        pass
                 loaded.append(
                     ServerConfig(
                         id="default",
                         name="NodeLang",
-                        host="127.0.0.1",
-                        port=6969,
-                        workspace=_default_workspace(),
+                        host=default_host,
+                        port=default_port,
+                        workspace=default_ws,
                         is_default=True,
                         server_type="nodelang",
                         start_command="",

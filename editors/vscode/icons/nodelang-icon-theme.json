@@ -2,20 +2,29 @@
   "iconDefinitions": {
     "_nodelang": {
       "iconPath": "./node-lang.png"
+    },
+    "_noderust": {
+      "iconPath": "./node-rust.svg"
     }
   },
   "fileExtensions": {
-    "node": "_nodelang"
+    "node": "_nodelang",
+    "ns": "_noderust",
+    "nodest": "_noderust"
   },
   "languageIds": {
-    "nodelang": "_nodelang"
+    "nodelang": "_nodelang",
+    "noderust": "_noderust"
   },
   "light": {
     "fileExtensions": {
-      "node": "_nodelang"
+      "node": "_nodelang",
+      "ns": "_noderust",
+      "nodest": "_noderust"
     },
     "languageIds": {
-      "nodelang": "_nodelang"
+      "nodelang": "_nodelang",
+      "noderust": "_noderust"
     }
   }
 }

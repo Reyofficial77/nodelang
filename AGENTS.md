@@ -145,6 +145,10 @@ nodelang repl                        # Interactive REPL
 node server start                    # Launch NodeLang 3D Studio at http://localhost:6969
 nodelang server status               # Check running Studio server
 nodelang server stop                 # Stop running Studio server
+node migrate rust [path] [--out dir] # Compile .node files to Node Rust (.nodest v1)
+node src-cli                         # Interactive terminal SRC (arrow keys + Enter)
+nodelang setup                       # Interactive port (default 6969) & workspace wizard
+npm install -g @nodelang/cli         # Global npm CLI installation
 nodelang lsp                         # LSP server over binary stdio (JSON-RPC 2.0)
 nodelang install-shell               # Install smart `node *.node` shell hook (bash/zsh/fish/powershell/pwsh)
 python -m unittest discover -s tests -v

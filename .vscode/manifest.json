@@ -1,10 +1,10 @@
 {
   "id": "nodelang.nodelang",
-  "name": "NodeLang",
-  "version": "0.4.0",
+  "name": "NodeLang & Node Rust",
+  "version": "1.0.0",
   "publisher": "nodelang",
   "repository": "https://github.com/Reyofficial77/nodelang",
-  "description": "NodeLang (.node) 3D-modeling language extension metadata: custom logo, syntax highlighting, smart autocomplete, snippets, LSP, and native 3D formats.",
+  "description": "Unified NodeLang (.node) and Node Rust / Node Script (.ns, .nodest) extension metadata: custom icons, banner, syntax highlighting, smart autocomplete, snippets, LSP, and native 3D formats.",
   "language": {
     "id": "nodelang",
     "aliases": [
@@ -24,18 +24,37 @@
     ],
     "tabSize": 4
   },
+  "nodeRust": {
+    "id": "noderust",
+    "aliases": [
+      "Node Rust",
+      "Node Script",
+      "noderust",
+      "nodescript"
+    ],
+    "extensions": [
+      ".ns",
+      ".nodest"
+    ],
+    "grammar": "../editors/vscode/syntaxes/noderust.tmLanguage.json",
+    "snippets": "../editors/vscode/snippets/noderust.code-snippets"
+  },
   "icons": {
     "logo": "../logo/node-lang.png",
     "extensionIcon": "../editors/vscode/icons/node-lang.png",
+    "nodeRustIcon": "../editors/vscode/icons/node-rust.svg",
+    "nodeRustBanner": "../editors/vscode/icons/node-rust-banner.png",
     "iconTheme": "../editors/vscode/icons/nodelang-icon-theme.json"
   },
   "vscode": {
     "packageJson": "../editors/vscode/package.json",
-    "vsix": "../editors/vscode/dist/nodelang-0.4.0.vsix",
+    "vsix": "../editors/vscode/dist/nodelang-1.0.0.vsix",
     "entry": "../editors/vscode/extension.js",
     "grammar": "../editors/vscode/syntaxes/nodelang.tmLanguage.json",
+    "nodeRustGrammar": "../editors/vscode/syntaxes/noderust.tmLanguage.json",
     "languageConfiguration": "../editors/vscode/language-configuration.json",
-    "snippets": "../editors/vscode/snippets/nodelang.code-snippets"
+    "snippets": "../editors/vscode/snippets/nodelang.code-snippets",
+    "nodeRustSnippets": "../editors/vscode/snippets/noderust.code-snippets"
   },
   "lsp": {
     "command": "nodelang",

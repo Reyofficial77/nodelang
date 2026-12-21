@@ -1,0 +1,86 @@
+{
+  "Import NodeLang/3D Asset to .nodest": {
+    "prefix": "imp",
+    "body": [
+      "import \"${1:../node-lang/examples/cube.node}\" from ${2|node,obj,glb,gltf,stl,ply,off,nodest|} to \"${3:out/kotak.nodest}\""
+    ],
+    "description": "Import a NodeLang or 3D model into a native .nodest asset"
+  },
+  "Create Hierarchical Rig": {
+    "prefix": "rig",
+    "body": [
+      "create ${1:skel} = rig(\"${2:hero_rig}\"):",
+      "    add_bone(\"hips\", null, 0, ${3:1.0}, 0, ${4:0.8})",
+      "    add_bone(\"spine\", \"hips\", 0, ${5:0.8}, 0, ${6:1.0})",
+      "create ${7:hero} = bind_rig(${8:body_mesh}, ${1:skel})"
+    ],
+    "description": "Create a hierarchical bone rig and auto-skin a mesh"
+  },
+  "Create Animation Clip": {
+    "prefix": "clip",
+    "body": [
+      "create ${1:wave} = clip(\"${2:wave}\", fps: ${3:30}, duration: ${4:2.0}):",
+      "    keyframe(\"${5:spine}\", \"${6|rotation,position,scale|}\", 0.0, 0, 0, 0, \"${7|smooth,linear,step|}\")",
+      "    keyframe(\"${5:spine}\", \"${6|rotation,position,scale|}\", ${8:1.0}, 0, 0, ${9:45}, \"${7|smooth,linear,step|}\")"
+    ],
+    "description": "Create a keyframe animation clip"
+  },
+  "Create Film Sequence": {
+    "prefix": "film",
+    "body": [
+      "create ${1:intro} = film(\"${2:opening}\", fps: ${3:24}):",
+      "    add_shot(\"${4:Establishing}\", \"${5:cam_wide}\", 0.0, 3.0, \"cut\")",
+      "    add_shot(\"${6:Close-Up}\", \"${7:cam_close}\", 3.0, 6.0, \"fade\")"
+    ],
+    "description": "Create a multi-shot film camera sequence"
+  },
+  "Create 3D Game World": {
+    "prefix": "world",
+    "body": [
+      "create ${1:w} = world(\"${2:arena}\", gravity: ${3:-9.81}):",
+      "    spawn(\"floor\", plane(16, 16), 0, 0, 0, \"static\")",
+      "    spawn(\"player\", capsule(0.45, 1.1), 0, 1.0, 0, \"kinematic\")",
+      "    add_camera(\"main_cam\", 6, 4.5, 8, 0, 1.2, 0, fov: 60)",
+      "    add_light(\"sun\", \"directional\", 6, 10, 6, intensity: 1.4)"
+    ],
+    "description": "Create a 3D game world with floor, player, camera, and light"
+  },
+  "Game Lifecycle Hooks": {
+    "prefix": "game",
+    "body": [
+      "on_start {",
+      "    print(\"${1:Game started!}\")",
+      "}",
+      "",
+      "on_update(dt) {",
+      "    $0",
+      "}",
+      "",
+      "w = simulate(w, ${2:2.0}, fps: ${3:60})"
+    ],
+    "description": "Add on_start / on_update(dt) hooks and run physics simulation"
+  },
+  "Capsule Primitive": {
+    "prefix": "capsule",
+    "body": [
+      "capsule(${1:0.5}, ${2:1.2}, ${3:16}, ${4:6})"
+    ],
+    "description": "Create a 3D capsule primitive"
+  },
+  "Torus Primitive": {
+    "prefix": "torus",
+    "body": [
+      "torus(${1:1.5}, ${2:0.4}, ${3:24}, ${4:12})"
+    ],
+    "description": "Create a 3D torus primitive"
+  },
+  "Assemble and Export .nodest Document": {
+    "prefix": "doc",
+    "body": [
+      "document(${1:hero, skel, wave}):",
+      "    export(\"${2:out/scene.nodest}\")",
+      "    export(\"${3:out/scene.glb}\")"
+    ],
+    "description": "Bundle meshes, rigs, clips, films, and world into .nodest and .glb"
+  }
+}

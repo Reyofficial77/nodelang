@@ -30,6 +30,13 @@ source ~/.zshrc   # macOS (default zsh)
 source ~/.bashrc  # Linux (default bash)
 ```
 
+### Global npm Install (all OSes)
+```sh
+npm install -g @nodelang/cli --foreground-scripts   # interactive port (default 6969) & setup
+# or reconfigure anytime later:
+nodelang setup
+```
+
 ### Manual (all OSes)
 ```sh
 python3 -m pip install -e .        # Windows: python -m pip install -e .
@@ -51,6 +58,14 @@ node examples/dirt_field.node
 
 # Launch NodeLang 3D Studio (realtime preview & code editor)
 node server start
+
+# Launch Server Resource Control (GUI & interactive arrow-key CLI)
+node src
+node src-cli
+
+# Migrate .node files to Node Rust (.nodest)
+node migrate rust
+node migrate rust examples --out migrated
 
 # Inspect tokens and AST
 node tokens examples/cube.node

@@ -1,36 +1,42 @@
 {
   "$schema": "https://zed.dev/schema/icon_themes/v0.2.0.json",
-  "name": "NodeLang Icons",
+  "name": "NodeLang & Node Rust Icons",
   "author": "NodeLang",
   "themes": [
     {
-      "name": "NodeLang Icons (Dark)",
+      "name": "NodeLang & Node Rust Icons (Dark)",
       "appearance": "dark",
       "directory_icons": {
         "collapsed": "./icons/folder.svg",
         "expanded": "./icons/folder-open.svg"
       },
       "file_suffixes": {
-        "node": "nodelang"
+        "node": "nodelang",
+        "ns": "noderust",
+        "nodest": "noderust"
       },
       "file_icons": {
         "default": { "path": "./icons/file.svg" },
-        "nodelang": { "path": "./icons/node-lang-dark.svg" }
+        "nodelang": { "path": "./icons/node-lang-dark.svg" },
+        "noderust": { "path": "./icons/node-rust.svg" }
       }
     },
     {
-      "name": "NodeLang Icons (Light)",
+      "name": "NodeLang & Node Rust Icons (Light)",
       "appearance": "light",
       "directory_icons": {
         "collapsed": "./icons/folder.svg",
         "expanded": "./icons/folder-open.svg"
       },
       "file_suffixes": {
-        "node": "nodelang"
+        "node": "nodelang",
+        "ns": "noderust",
+        "nodest": "noderust"
       },
       "file_icons": {
         "default": { "path": "./icons/file.svg" },
-        "nodelang": { "path": "./icons/node-lang.svg" }
+        "nodelang": { "path": "./icons/node-lang.svg" },
+        "noderust": { "path": "./icons/node-rust.svg" }
       }
     }
   ]

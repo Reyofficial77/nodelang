@@ -1,13 +1,23 @@
 {
   "name": "nodelang",
-  "displayName": "NodeLang",
-  "description": "NodeLang (.node) language support: custom 3D cube-node logo, syntax highlighting, smart autocomplete, signature help, hover docs, and quick run.",
-  "version": "0.4.0",
+  "displayName": "NodeLang & Node Rust",
+  "description": "Unified language support for NodeLang (.node) and Node Rust / Node Script (.ns, .nodest): custom icons, syntax highlighting, smart autocomplete, rigging/animation/film/game helpers, signature help, hover docs, and quick run.",
+  "version": "1.0.0",
   "publisher": "nodelang",
+  "license": "MIT",
   "homepage": "https://github.com/Reyofficial77/nodelang",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Reyofficial77/nodelang"
+    "url": "https://github.com/Reyofficial77/nodelang",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/Reyofficial77/nodelang/issues"
+  },
+  "qna": "https://github.com/Reyofficial77/nodelang/discussions",
+  "galleryBanner": {
+    "color": "#0F172A",
+    "theme": "dark"
   },
   "icon": "icons/node-lang.png",
   "engines": {
@@ -19,14 +29,24 @@
   ],
   "keywords": [
     "nodelang",
+    "noderust",
+    "nodescript",
+    "nodest",
     "node",
+    "ns",
     "3d",
     "modeling",
+    "rigging",
+    "animation",
+    "film",
+    "game",
     "obj",
+    "glb",
     "procedural"
   ],
   "activationEvents": [
-    "onLanguage:nodelang"
+    "onLanguage:nodelang",
+    "onLanguage:noderust"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -45,6 +65,24 @@
           "light": "./icons/node-lang.png",
           "dark": "./icons/node-lang.png"
         }
+      },
+      {
+        "id": "noderust",
+        "aliases": [
+          "Node Rust",
+          "Node Script",
+          "noderust",
+          "nodescript"
+        ],
+        "extensions": [
+          ".ns",
+          ".nodest"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/node-rust.svg",
+          "dark": "./icons/node-rust.svg"
+        }
       }
     ],
     "grammars": [
@@ -52,18 +90,27 @@
         "language": "nodelang",
         "scopeName": "source.nodelang",
         "path": "./syntaxes/nodelang.tmLanguage.json"
+      },
+      {
+        "language": "noderust",
+        "scopeName": "source.noderust",
+        "path": "./syntaxes/noderust.tmLanguage.json"
       }
     ],
     "snippets": [
       {
         "language": "nodelang",
         "path": "./snippets/nodelang.code-snippets"
+      },
+      {
+        "language": "noderust",
+        "path": "./snippets/noderust.code-snippets"
       }
     ],
     "iconThemes": [
       {
         "id": "nodelang-icons",
-        "label": "NodeLang Icons",
+        "label": "NodeLang & Node Rust Icons",
         "path": "./icons/nodelang-icon-theme.json"
       }
     ],
@@ -72,6 +119,11 @@
         "command": "nodelang.runFile",
         "title": "NodeLang: Run Current .node File",
         "icon": "$(play)"
+      },
+      {
+        "command": "noderust.runFile",
+        "title": "Node Rust: Run Current .ns File",
+        "icon": "$(play)"
       }
     ],
     "menus": {
@@ -79,6 +131,11 @@
         {
           "command": "nodelang.runFile",
           "when": "resourceLangId == nodelang",
+          "group": "navigation"
+        },
+        {
+          "command": "noderust.runFile",
+          "when": "resourceLangId == noderust",
           "group": "navigation"
         }
       ]

@@ -5,6 +5,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -28,7 +29,9 @@ class TestVSCodeExtension(unittest.TestCase):
             "package.json",
             "language-configuration.json",
             "syntaxes/nodelang.tmLanguage.json",
+            "syntaxes/noderust.tmLanguage.json",
             "snippets/nodelang.code-snippets",
+            "snippets/noderust.code-snippets",
             "icons/nodelang-icon-theme.json",
         ]
         for rel in json_files:
@@ -56,12 +59,27 @@ class TestVSCodeExtension(unittest.TestCase):
         self.assertGreater(height, 0)
 
         pkg = json.loads((EXT_DIR / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg["version"], "1.0.0")
+        self.assertEqual(pkg["license"], "MIT")
         self.assertEqual(pkg["icon"], "icons/node-lang.png")
+        vscodeignore = EXT_DIR / ".vscodeignore"
+        self.assertTrue(vscodeignore.is_file())
+        ignore_text = vscodeignore.read_text(encoding="utf-8")
+        self.assertIn("build_vsix.py", ignore_text)
+        self.assertIn("dist/**", ignore_text)
         self.assertEqual(pkg["contributes"]["languages"][0]["icon"]["dark"], "./icons/node-lang.png")
         self.assertEqual(pkg["contributes"]["languages"][0]["icon"]["light"], "./icons/node-lang.png")
+        nr_lang = [l for l in pkg["contributes"]["languages"] if l["id"] == "noderust"][0]
+        self.assertEqual(nr_lang["icon"]["dark"], "./icons/node-rust.svg")
+        self.assertEqual(nr_lang["icon"]["light"], "./icons/node-rust.svg")
+        self.assertIn(".ns", nr_lang["extensions"])
+        self.assertIn(".nodest", nr_lang["extensions"])
 
         theme = json.loads((EXT_DIR / "icons" / "nodelang-icon-theme.json").read_text(encoding="utf-8"))
         self.assertEqual(theme["iconDefinitions"]["_nodelang"]["iconPath"], "./node-lang.png")
+        self.assertEqual(theme["iconDefinitions"]["_noderust"]["iconPath"], "./node-rust.svg")
+        self.assertEqual(theme["fileExtensions"]["ns"], "_noderust")
+        self.assertEqual(theme["fileExtensions"]["nodest"], "_noderust")
 
     def test_language_data_and_builtins_sync(self) -> None:
         interp = Interpreter()
@@ -127,6 +145,10 @@ assert.strictEqual(syms.functions[0].params[0].default, "5.0");
 const expected = JSON.parse(process.argv[2]);
 const missing = expected.filter((name) => !ld.BUILTIN_MAP.has(name));
 assert.deepStrictEqual(missing, [], "Missing builtins in languageData.js: " + missing.join(", "));
+// Node Rust rigging/animation/film/game builtins must also be present
+for (const sym of ["capsule", "torus", "rig", "add_bone", "bind_rig", "deform", "clip", "keyframe", "film", "add_shot", "world", "spawn", "simulate", "document"]) {
+  assert.strictEqual(ld.NODERUST_BUILTIN_MAP.has(sym), true, "Missing Node Rust builtin: " + sym);
+}
 console.log("OK");
 """
         node_bin = shutil.which("node.exe") or shutil.which("node") or "node"
@@ -157,14 +179,22 @@ console.log("OK");
                     "[Content_Types].xml",
                     "extension.vsixmanifest",
                     "extension/package.json",
+                    "extension/LICENSE.md",
+                    "extension/CHANGELOG.md",
                     "extension/extension.js",
                     "extension/languageData.js",
                     "extension/icons/node-lang.png",
+                    "extension/icons/node-rust.svg",
+                    "extension/icons/node-rust-banner.png",
                     "extension/icons/nodelang-icon-theme.json",
                     "extension/syntaxes/nodelang.tmLanguage.json",
+                    "extension/syntaxes/noderust.tmLanguage.json",
                     "extension/snippets/nodelang.code-snippets",
+                    "extension/snippets/noderust.code-snippets",
                 }
                 self.assertTrue(required.issubset(names), msg=f"Missing: {required - names}")
+                manifest_xml = zf.read("extension.vsixmanifest")
+                ET.fromstring(manifest_xml)
 
 
 if __name__ == "__main__":

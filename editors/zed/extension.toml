@@ -1,6 +1,6 @@
 id = "nodelang"
-name = "NodeLang"
-version = "0.4.0"
+name = "NodeLang & Node Rust"
+version = "1.0.0"
 schema_version = 1
 authors = ["NodeLang"]
 description = "NodeLang (.node) 3D modeling language: custom logo icon theme, syntax highlighting, and LSP autocomplete/diagnostics."

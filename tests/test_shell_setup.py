@@ -27,8 +27,10 @@ class TestShellSetup(unittest.TestCase):
                 self.assertIn(MARKER_END, hook)
                 self.assertIn(".node", hook)
                 self.assertIn("nodelang", hook)
-                for subcmd in ("run", "tokens", "ast", "server", "start", "restart", "src"):
+                for subcmd in ("run", "tokens", "ast", "server", "start", "restart", "src", "src-cli", "setup", "migrate", "import"):
                     self.assertIn(subcmd, hook)
+                self.assertIn(".ns", hook)
+                self.assertIn("node-rust", hook)
                 if shell in ("bash", "zsh", "fish"):
                     self.assertIn("command node", hook)
                 else:

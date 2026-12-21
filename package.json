@@ -1,0 +1,44 @@
+{
+  "name": "@nodelang/cli",
+  "version": "0.1.0",
+  "description": "NodeLang CLI - procedural 3D modeling language (.node) with 13 native export formats, 3D Studio, and migration to Node Rust (.nodest)",
+  "license": "MIT",
+  "homepage": "https://github.com/Reyofficial77/nodelang",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Reyofficial77/nodelang"
+  },
+  "bugs": {
+    "url": "https://github.com/Reyofficial77/nodelang/issues"
+  },
+  "bin": {
+    "nodelang": "./bin/nodelang.js"
+  },
+  "files": [
+    "bin/",
+    "scripts/postinstall.js",
+    "nodelang/",
+    "!nodelang/**/__pycache__/**",
+    "!nodelang/**/*.pyc",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "nodelang",
+    "3d",
+    "modeling",
+    "procedural",
+    "obj",
+    "glb",
+    "nodest",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

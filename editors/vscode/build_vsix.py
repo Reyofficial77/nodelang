@@ -12,21 +12,31 @@ import sys
 import zipfile
 import zlib
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape, quoteattr as xml_quoteattr
 
 EXT_DIR = Path(__file__).resolve().parent
 DIST_DIR = EXT_DIR / "dist"
 REPO_LOGO = EXT_DIR.parent.parent / "logo" / "node-lang.png"
 ICON_PNG = EXT_DIR / "icons" / "node-lang.png"
+NODERUST_ASSETS_DIR = EXT_DIR.parent.parent.parent / "node-rust" / "assets"
+NODERUST_ICON_SVG = EXT_DIR / "icons" / "node-rust.svg"
+NODERUST_BANNER_PNG = EXT_DIR / "icons" / "node-rust-banner.png"
 
 INCLUDE_FILES = [
     "package.json",
     "README.md",
+    "CHANGELOG.md",
+    "LICENSE.md",
     "language-configuration.json",
     "extension.js",
     "languageData.js",
     "syntaxes/nodelang.tmLanguage.json",
+    "syntaxes/noderust.tmLanguage.json",
     "snippets/nodelang.code-snippets",
+    "snippets/noderust.code-snippets",
     "icons/node-lang.png",
+    "icons/node-rust.svg",
+    "icons/node-rust-banner.png",
     "icons/nodelang-icon-theme.json",
 ]
 
@@ -209,30 +219,55 @@ def _vsix_manifest(pkg: dict) -> str:
     display = pkg["displayName"]
     desc = pkg["description"]
     engine = pkg["engines"]["vscode"]
+    categories = ",".join(pkg.get("categories", []))
+    tags = ",".join(pkg.get("keywords", []))
+    icon_rel = f"extension/{pkg['icon']}"
     repo = pkg.get("repository")
     repo_url = repo.get("url", "") if isinstance(repo, dict) else (repo or "")
-    repo_props = ""
+    bugs = pkg.get("bugs")
+    bugs_url = bugs.get("url", "") if isinstance(bugs, dict) else (bugs or "")
+    banner = pkg.get("galleryBanner") if isinstance(pkg.get("galleryBanner"), dict) else {}
+    banner_color = banner.get("color", "")
+    banner_theme = banner.get("theme", "")
+
+    extra_props = []
     if repo_url:
-        repo_props = (
-            f'\n      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value="{repo_url}"/>'
-            f'\n      <Property Id="Microsoft.VisualStudio.Services.Links.GitHub" Value="{repo_url}"/>'
+        extra_props.append(
+            f'      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value={xml_quoteattr(repo_url)}/>'
         )
+        extra_props.append(
+            f'      <Property Id="Microsoft.VisualStudio.Services.Links.GitHub" Value={xml_quoteattr(repo_url)}/>'
+        )
+    if bugs_url:
+        extra_props.append(
+            f'      <Property Id="Microsoft.VisualStudio.Services.Links.Support" Value={xml_quoteattr(bugs_url)}/>'
+        )
+    if banner_color:
+        extra_props.append(
+            f'      <Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value={xml_quoteattr(banner_color)}/>'
+        )
+    if banner_theme:
+        extra_props.append(
+            f'      <Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value={xml_quoteattr(banner_theme)}/>'
+        )
+    extra_props_xml = ("\n" + "\n".join(extra_props)) if extra_props else ""
+
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="{name}" Version="{version}" Publisher="{publisher}"/>
-    <DisplayName>{display}</DisplayName>
-    <Description xml:space="preserve">{desc}</Description>
-    <Categories>{",".join(pkg.get("categories", []))}</Categories>
-    <Tags>{",".join(pkg.get("keywords", []))}</Tags>
+    <Identity Language="en-US" Id={xml_quoteattr(name)} Version={xml_quoteattr(version)} Publisher={xml_quoteattr(publisher)}/>
+    <DisplayName>{xml_escape(display)}</DisplayName>
+    <Description xml:space="preserve">{xml_escape(desc)}</Description>
+    <Categories>{xml_escape(categories)}</Categories>
+    <Tags>{xml_escape(tags)}</Tags>
     <GalleryFlags>Public</GalleryFlags>
     <Properties>
-      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{engine}"/>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value={xml_quoteattr(engine)}/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value=""/>
-      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>{repo_props}
+      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value=""/>{extra_props_xml}
     </Properties>
-    <Icon>extension/{pkg["icon"]}</Icon>
+    <Icon>{xml_escape(icon_rel)}</Icon>
   </Metadata>
   <Installation>
     <InstallationTarget Id="Microsoft.VisualStudio.Code"/>
@@ -241,15 +276,24 @@ def _vsix_manifest(pkg: dict) -> str:
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
-    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{pkg["icon"]}" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path={xml_quoteattr(icon_rel)} Addressable="true"/>
   </Assets>
 </PackageManifest>
 """
 
 
 def sync_icon(out_path: Path = ICON_PNG) -> tuple[Path, str]:
-    """Copy repo logo/node-lang.png into the extension icons folder, or generate a fallback."""
+    """Copy repo logo/node-lang.png (and sibling node-rust assets if present) into icons/."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if NODERUST_ASSETS_DIR.is_dir():
+        nr_svg = NODERUST_ASSETS_DIR / "node-rust.svg"
+        nr_banner = NODERUST_ASSETS_DIR / "node-rust-banner.png"
+        if nr_svg.is_file():
+            shutil.copyfile(nr_svg, NODERUST_ICON_SVG)
+        if nr_banner.is_file():
+            shutil.copyfile(nr_banner, NODERUST_BANNER_PNG)
     if REPO_LOGO.is_file():
         shutil.copyfile(REPO_LOGO, out_path)
         return out_path, f"copied from {REPO_LOGO}"

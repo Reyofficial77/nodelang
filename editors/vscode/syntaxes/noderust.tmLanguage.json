@@ -1,0 +1,177 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Node Rust",
+  "scopeName": "source.noderust",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#import-statement" },
+    { "include": "#fn-declaration" },
+    { "include": "#var-declaration" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#builtins-primitive" },
+    { "include": "#builtins-function" },
+    { "include": "#named-argument" },
+    { "include": "#block-colon" },
+    { "include": "#function-call" },
+    { "include": "#operators" },
+    { "include": "#identifiers" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.noderust",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.line.number-sign.noderust",
+          "match": "#.*$"
+        },
+        {
+          "name": "comment.block.noderust",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "patterns": [
+            { "include": "#comments" }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.noderust",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.noderust",
+          "match": "\\\\[ntr\"\\\\]"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.noderust",
+          "match": "\\b\\d[\\d_]*\\.\\d[\\d_]*([eE][+-]?\\d[\\d_]*)?\\b|\\b\\d[\\d_]*[eE][+-]?\\d[\\d_]*\\b"
+        },
+        {
+          "name": "constant.numeric.integer.noderust",
+          "match": "\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "import-statement": {
+      "match": "\\b(import)\\b.*\\b(from)\\b.*\\b(to)\\b",
+      "captures": {
+        "1": { "name": "keyword.control.import.noderust" },
+        "2": { "name": "keyword.control.from.noderust" },
+        "3": { "name": "keyword.control.to.noderust" }
+      }
+    },
+    "fn-declaration": {
+      "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.declaration.noderust" },
+        "2": { "name": "entity.name.function.noderust" }
+      }
+    },
+    "var-declaration": {
+      "match": "\\b(create|let)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.declaration.noderust" },
+        "2": { "name": "variable.other.readwrite.noderust" }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.noderust",
+          "match": "\\b(if|else|for|in|return|import|from|to|on_start|on_update)\\b"
+        },
+        {
+          "name": "keyword.declaration.noderust",
+          "match": "\\b(create|let|fn)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.noderust",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "constant.numeric.math.noderust",
+          "match": "\\b(PI|pi|TAU)\\b"
+        }
+      ]
+    },
+    "builtins-primitive": {
+      "name": "support.class.noderust",
+      "match": "\\b(cube|sphere|cylinder|cone|pyramid|plane|capsule|torus)\\b(?=\\s*\\()"
+    },
+    "builtins-function": {
+      "name": "support.function.noderust",
+      "match": "\\b(move|translate|rotate|scale|color|material|name|merge|info|load|export|save_nodest|document|rig|add_bone|bind_rig|pose_bone|deform|clip|keyframe|film|add_shot|world|spawn|set_pos|get_pos|set_rot|set_vel|add_camera|add_light|step_physics|simulate|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push)\\b(?=\\s*\\(|\\s*$)"
+    },
+    "named-argument": {
+      "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(:)(?!\\s*(?://.*|#.*)?$)",
+      "captures": {
+        "1": { "name": "variable.parameter.noderust" },
+        "2": { "name": "punctuation.separator.key-value.noderust" }
+      }
+    },
+    "block-colon": {
+      "match": "(:)(?=\\s*(?://.*|#.*)?$)",
+      "captures": {
+        "1": { "name": "punctuation.definition.block.noderust" }
+      }
+    },
+    "function-call": {
+      "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.noderust" }
+      }
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.pipe.noderust",
+          "match": "->|\\|>"
+        },
+        {
+          "name": "keyword.operator.range.noderust",
+          "match": "\\.\\.=|\\.\\."
+        },
+        {
+          "name": "keyword.operator.comparison.noderust",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.noderust",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.arithmetic.noderust",
+          "match": "[+\\-*/%]"
+        },
+        {
+          "name": "keyword.operator.assignment.noderust",
+          "match": "="
+        }
+      ]
+    },
+    "identifiers": {
+      "name": "variable.other.noderust",
+      "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b"
+    },
+    "punctuation": {
+      "match": "[()\\[\\]{},;:]",
+      "name": "punctuation.noderust"
+    }
+  }
+}
