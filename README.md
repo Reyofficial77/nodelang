@@ -6,6 +6,8 @@
 
 **English** | [Bahasa Indonesia](docs/README.id.md) | [Bahasa Melayu](docs/README.ms.md) | [Tiếng Việt](docs/README.vi.md) | [简体中文](docs/README.zh.md) | [Filipino](docs/README.fil.md) | [日本語](docs/README.ja.md) | [한국어](docs/README.ko.md) | [Español](docs/README.es.md) | [Português](docs/README.pt.md)
 
+📚 **Documentation:** **[CODE.md](CODE.md)** (Referensi Sintaks & Fungsi `.node`) · **[COMMAND.md](COMMAND.md)** (Referensi Command CLI)
+
 **NodeLang** is a procedural 3D modeling programming language (`.node`) that supports **13 native 3D export formats** (`.obj`+`.mtl`, `.glb`, `.gltf`, `.stl` binary/ASCII, `.ply`, `.3mf`, `.dae`/`.collada`, `.usda`/`.usd`, `.off`, `.x3d`, `.dxf`, `.scad`, `.xyz`/`.pts`) and **7 native import formats** (`.obj`, `.stl`, `.off`, `.ply`, `.glb`, `.gltf`, `.3mf`). It includes reusable **3D Templates** (`template`/`pub`/`import`), **zero-overlap cloning** (`clone`/`count`/`area` with 11 layout types), and **NodeLang 3D Studio** (`http://localhost:6969`). Version `v0.1` is written in pure Python `3.10+` with zero external dependencies and is structured along **Lexer → Parser → AST → Interpreter → Geometry Kernel → Exporters / Importers** for a clean 1:1 port to Rust in `v1`.
 
 > Legacy prototype files (`node.py`, `cube.py`, `cube.obj`) remain untouched.
@@ -14,27 +16,38 @@
 
 Make sure **Python 3.10+** is installed.
 
-### Windows (PowerShell)
+### Global npm Install (Recommended, all OSes)
+```sh
+npm install -g @nodelang/cli --foreground-scripts
+```
+During installation, you can interactively configure defaults (**press Enter to keep defaults**):
+- **Studio Port** (default: `6969`)
+- **Bind Host** (default: `127.0.0.1`)
+- **Auto-open browser** on `node server start` (default: `Y`)
+- **Default export format** (default: `glb`)
+- **Default workspace directory** (default: active folder)
+- **Install smart `node` shell wrapper** (default: `Y`)
+
+Configuration is saved to `~/.nodelang/config.json` and synced to `~/.nodelang/servers.json`. To install silently or reconfigure later:
+```sh
+npm install -g @nodelang/cli   # silent install using defaults (port 6969)
+nodelang setup                 # reconfigure interactively anytime
+```
+
+### Windows (PowerShell, from repo)
 ```powershell
 .\install.ps1
 # then reload your profile (or open a new terminal):
 . $PROFILE
 ```
 
-### macOS & Linux (`zsh` / `bash` / `fish`)
+### macOS & Linux (`zsh` / `bash` / `fish`, from repo)
 ```sh
 chmod +x install.sh
 ./install.sh
 # then reload your shell profile (per installer output), e.g.:
 source ~/.zshrc   # macOS (default zsh)
 source ~/.bashrc  # Linux (default bash)
-```
-
-### Global npm Install (all OSes)
-```sh
-npm install -g @nodelang/cli --foreground-scripts   # interactive port (default 6969) & setup
-# or reconfigure anytime later:
-nodelang setup
 ```
 
 ### Manual (all OSes)
@@ -87,12 +100,12 @@ python -m nodelang examples/cube.node   # Linux/macOS: python3 -m nodelang ...
 python -m unittest discover -s tests -v # Linux/macOS: python3 -m unittest ...
 ```
 
-> **Node.js Note:** The smart wrapper (`bash`, `zsh`, `fish`, PowerShell, `pwsh`, and `node.cmd` for CMD inside the project folder) only forwards `.node` commands (including `node run/tokens/ast <file>.node`) and `node server start/stop/status` to `nodelang`. All other commands such as `node -v`, `node app.js`, or `npm` continue to run directly via your Node.js executable (`nvm`, `fnm`, `volta`, Homebrew, or system Node).
+> **Node.js Note:** The smart wrapper (`bash`, `zsh`, `fish`, PowerShell, `pwsh`, and `node.cmd` for CMD inside the project folder) forwards `*.node`, `node run/tokens/ast <file>.node`, `node server start/stop/restart/status`, `node src`, `node src-cli`, `node setup`, and `node migrate rust` to `nodelang`, as well as `*.ns`, `node run <file>.ns`, and `node import <file>.ns` to `node-rust`. All other commands such as `node -v`, `node app.js`, or `npm` continue to run directly via your Node.js executable (`nvm`, `fnm`, `volta`, Homebrew, or system Node).
 
 ## Editor Extensions (VS Code & Zed)
 
 ### VS Code / Antigravity / Cursor (`editors/vscode/` & `.vscode/`)
-Latest ready-to-install package: **`editors/vscode/dist/nodelang-0.4.0.vsix`**
+Latest ready-to-install package: **`editors/vscode/dist/nodelang-1.0.0.vsix`**
 
 ```powershell
 # Build & install directly into VS Code
