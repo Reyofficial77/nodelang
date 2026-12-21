@@ -11,8 +11,10 @@ import io
 import json
 import mimetypes
 import os
+import shutil
 import socket
 import string
+import subprocess
 import sys
 import threading
 import urllib.parse
@@ -613,6 +615,33 @@ def restart_studio_server(
     return start_studio_server(workspace_dir=workspace_dir, host=host, port=port, open_browser=open_browser)
 
 
+def is_termux() -> bool:
+    """Return True when running inside Termux on Android."""
+    return bool(os.environ.get("TERMUX_VERSION")) or "com.termux" in os.environ.get("PREFIX", "")
+
+
+def open_browser_url(url: str) -> bool:
+    """Open URL safely across desktop OSes and Termux (via termux-open-url if available)."""
+    if is_termux():
+        opener = shutil.which("termux-open-url")
+        if opener:
+            try:
+                subprocess.Popen(
+                    [opener, url],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return True
+            except OSError:
+                return False
+        return False
+    try:
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
+
+
 def start_studio_server(
     workspace_dir: Path | str | None = None,
     host: str = "127.0.0.1",
@@ -632,7 +661,7 @@ def start_studio_server(
     print(f"  URL       : {url}")
     print("  Press Ctrl+C to stop.")
     if open_browser:
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.4, lambda: open_browser_url(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

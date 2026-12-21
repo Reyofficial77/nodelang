@@ -854,6 +854,7 @@ class Interpreter:
         add("max", builtin_max)
 
         add("print", builtin_print)
+        add("println", builtin_print)
         add("str", builtin_str)
         add("int", builtin_int)
         add("float", builtin_float)

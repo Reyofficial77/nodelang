@@ -1,6 +1,6 @@
 {
   "name": "@nodelang/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "NodeLang CLI - procedural 3D modeling language (.node) with 13 native export formats, 3D Studio, and migration to Node Rust (.nodest)",
   "license": "MIT",
   "homepage": "https://github.com/Reyofficial77/nodelang",

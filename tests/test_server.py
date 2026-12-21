@@ -46,10 +46,24 @@ class TestStudioServer(unittest.TestCase):
             html = resp.read().decode("utf-8")
             self.assertEqual(resp.status, 200)
             self.assertIn("NodeLang 3D Studio", html)
+            self.assertIn("viewport-fit=cover", html)
+            self.assertIn('id="btnToggleSidebar"', html)
+            self.assertIn('id="mobileNav"', html)
+
+        with urllib.request.urlopen(f"{self.base}/assets/style.css", timeout=5) as resp:
+            css = resp.read().decode("utf-8")
+            self.assertEqual(resp.status, 200)
+            self.assertIn("100dvh", css)
+            self.assertIn("touch-action: none", css)
+            self.assertIn("@media (max-width: 1024px)", css)
+            self.assertIn("@media (max-width: 768px)", css)
 
         with urllib.request.urlopen(f"{self.base}/assets/viewer3d.js", timeout=5) as resp:
+            js = resp.read().decode("utf-8")
             self.assertEqual(resp.status, 200)
-            self.assertIn("NodeViewer3D", resp.read().decode("utf-8"))
+            self.assertIn("NodeViewer3D", js)
+            self.assertIn("touchstart", js)
+            self.assertIn("ResizeObserver", js)
 
     def test_workspace_browse_run_export_and_security(self) -> None:
         st, ws = self._get_json("/api/workspace")

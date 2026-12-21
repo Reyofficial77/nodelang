@@ -11,6 +11,7 @@ Setelah smart `node` wrapper terpasang (otomatis saat `npm install -g @nodelang/
 | :--- | :--- |
 | `npm install -g @nodelang/cli --foreground-scripts` | Instalasi global via npm dengan wizard interaktif (port default `6969`, Enter = default, host, browser, workspace, shell hook). |
 | `npm install -g @nodelang/cli` | Instalasi global silent memakai nilai default (`127.0.0.1:6969`). |
+| `pkg install nodejs python && npm install -g @nodelang/cli --foreground-scripts` | Instalasi di **Termux (Android)**; otomatis menyesuaikan default browser & layout compact `node src-cli`. |
 | `nodelang setup` / `node setup` | Menjalankan ulang wizard konfigurasi interaktif kapan saja; menyimpan ke `~/.nodelang/config.json` dan menyinkronkan `~/.nodelang/servers.json`. |
 | `nodelang install-shell` | Mendeteksi shell otomatis (`bash`, `zsh`, `fish`, `powershell`, `pwsh`) dan memasang smart `node` wrapper. |
 | `nodelang install-shell --shell <nama>` | Memasang smart wrapper khusus untuk shell tertentu. |

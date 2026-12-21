@@ -51,6 +51,7 @@ const AUTOCOMPLETE_ITEMS = [
   { label: "str", kind: "util", insert: "str(" },
   { label: "push", kind: "util", insert: "push(" },
   { label: "print", kind: "util", insert: "print(" },
+  { label: "println", kind: "util", insert: 'println("Hello world")' },
   { label: "PI", kind: "const", insert: "PI" },
   { label: "TAU", kind: "const", insert: "TAU" },
 ];
@@ -77,7 +78,7 @@ clone(block):
 
 const KW_RE = /^(create|let|fn|return|if|else|for|in|true|false|True|False|null)$/;
 const PRIM_RE = /^(cube|sphere|cylinder|cone|pyramid|plane)$/;
-const FN_RE = /^(move|translate|rotate|scale|name|color|material|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push|range)$/;
+const FN_RE = /^(move|translate|rotate|scale|name|color|material|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|println|str|int|float|len|push|range)$/;
 const AREA_RE = /^(expand|grid|line|stack|wall|circle|spiral|hex|scatter|terrain|cube_grid)$/;
 const CONST_RE = /^(PI|pi|TAU)$/;
 
@@ -741,14 +742,68 @@ async function init() {
     await applyCompiled3DResult(res, file.name);
   });
 
-  document.querySelectorAll(".seg-btn").forEach((btn) => {
-    btn.onclick = () => {
-      document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      el("studioMain").className = `studio layout-${btn.dataset.layout}`;
-      requestAnimationFrame(() => viewer.resize());
-      setTimeout(() => viewer.resize(), 40);
+  const sidebarEl = el("studioSidebar");
+  const sidebarBackdrop = el("sidebarBackdrop");
+  const btnToggleSidebar = el("btnToggleSidebar");
+  const btnCloseSidebar = el("btnCloseSidebar");
+
+  const openSidebar = () => {
+    if (!sidebarEl) return;
+    sidebarEl.classList.add("open");
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove("hidden");
+    if (btnToggleSidebar) btnToggleSidebar.setAttribute("aria-expanded", "true");
+  };
+  const closeSidebar = () => {
+    if (!sidebarEl) return;
+    sidebarEl.classList.remove("open");
+    if (sidebarBackdrop) sidebarBackdrop.classList.add("hidden");
+    if (btnToggleSidebar) btnToggleSidebar.setAttribute("aria-expanded", "false");
+  };
+
+  const setLayout = (layout) => {
+    el("studioMain").className = `studio layout-${layout}`;
+    document.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.layout === layout);
+    });
+    document.querySelectorAll(".mobile-nav-btn[data-mobile-view]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mobileView === layout);
+    });
+    requestAnimationFrame(() => viewer.resize());
+    setTimeout(() => viewer.resize(), 40);
+  };
+
+  if (btnToggleSidebar) {
+    btnToggleSidebar.onclick = () => {
+      if (sidebarEl && sidebarEl.classList.contains("open")) closeSidebar();
+      else openSidebar();
     };
+  }
+  if (btnCloseSidebar) btnCloseSidebar.onclick = closeSidebar;
+  if (sidebarBackdrop) sidebarBackdrop.onclick = closeSidebar;
+
+  document.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const view = btn.dataset.mobileView;
+      if (view === "files") {
+        openSidebar();
+      } else {
+        closeSidebar();
+        setLayout(view);
+      }
+    };
+  });
+
+  // Auto-close mobile drawer after picking a file or model
+  const autoCloseOnPick = (e) => {
+    if (window.innerWidth <= 1024 && e.target.closest(".file-item")) {
+      closeSidebar();
+    }
+  };
+  el("nodeFileList").addEventListener("click", autoCloseOnPick);
+  el("modelFileList").addEventListener("click", autoCloseOnPick);
+
+  document.querySelectorAll(".seg-btn").forEach((btn) => {
+    btn.onclick = () => setLayout(btn.dataset.layout);
   });
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {

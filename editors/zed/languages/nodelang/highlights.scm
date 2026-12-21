@@ -43,7 +43,7 @@
     "move" "translate" "rotate" "scale" "name" "color" "material" "merge" "group" "export" "load" "info"
     "template" "pub" "import" "clone" "count" "area"
     "sin" "cos" "tan" "sqrt" "abs" "min" "max" "floor" "ceil" "round" "pow" "rad" "deg"
-    "print" "str" "int" "float" "len" "push" "range"))
+    "print" "println" "str" "int" "float" "len" "push" "range"))
 
 ; Function declarations & calls
 (function_item

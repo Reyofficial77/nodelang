@@ -13,6 +13,7 @@ from pathlib import Path
 from nodelang.__main__ import main as cli_main
 from nodelang.config import (
     DEFAULT_USER_CONFIG,
+    SetupMenuApp,
     load_user_config,
     run_setup_wizard,
     save_user_config,
@@ -153,6 +154,52 @@ class TestConfigAndSrcCli(unittest.TestCase):
             app.handle_key("RIGHT")  # Quit
             app.handle_key("ENTER")
             self.assertFalse(app.running)
+
+    def test_setup_menu_orange_banner_and_arrows(self) -> None:
+        app = SetupMenuApp(dict(DEFAULT_USER_CONFIG))
+        colored = app.render(use_color=True)
+        # Uses orange ANSI 256-color (208/214/202), never green (32/42)
+        self.assertIn("38;5;208", colored)
+        self.assertIn("// SETUP //", colored)
+        self.assertNotIn("[1;32m", colored)
+
+        # Navigate down to Bind Host (row 1), Right toggles 0.0.0.0
+        app.handle_key("DOWN")
+        self.assertEqual(app.cursor, 1)
+        app.handle_key("RIGHT")
+        self.assertEqual(app.cfg["host"], "0.0.0.0")
+
+        # Navigate down to Auto-open Browser (row 2), Enter toggles OFF
+        app.handle_key("DOWN")
+        app.handle_key("ENTER")
+        self.assertFalse(app.cfg["open_browser"])
+
+        # Navigate down to Default Export Format (row 3), Right cycles to obj
+        app.handle_key("DOWN")
+        app.handle_key("RIGHT")
+        self.assertEqual(app.cfg["default_export_format"], "obj")
+
+        # Jump to Save & Apply (row 6), Enter saves
+        app.handle_key("DOWN")  # row 4 Workspace
+        app.handle_key("DOWN")  # row 5 Wrapper
+        app.handle_key("ENTER")  # toggle wrapper NO
+        self.assertFalse(app.install_shell)
+        app.handle_key("DOWN")  # row 6 Save & Apply
+        res = app.handle_key("ENTER")
+        self.assertEqual(res, "SAVE")
+        self.assertTrue(app.saved)
+        self.assertTrue(app.done)
+
+    def test_src_cli_compact_mode_for_narrow_termux_screen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = ServerManager(config_path=Path(tmp) / "servers.json")
+            app = SrcCliApp(mgr)
+            compact = app.render(width=54, use_color=False)
+            self.assertIn("NodeLang", compact)
+            self.assertIn(">Start<", compact)
+            self.assertIn("[STOP]", compact)
+            for line in compact.splitlines():
+                self.assertLessEqual(len(line), 54, f"Line exceeded narrow width: {line!r}")
 
     def test_src_cli_once_flag(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

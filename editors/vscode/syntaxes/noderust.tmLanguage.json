@@ -116,7 +116,7 @@
     },
     "builtins-function": {
       "name": "support.function.noderust",
-      "match": "\\b(move|translate|rotate|scale|color|material|name|merge|info|load|export|save_nodest|document|rig|add_bone|bind_rig|pose_bone|deform|clip|keyframe|film|add_shot|world|spawn|set_pos|get_pos|set_rot|set_vel|add_camera|add_light|step_physics|simulate|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push)\\b(?=\\s*\\(|\\s*$)"
+      "match": "\\b(move|translate|rotate|scale|color|material|name|merge|info|load|export|save_nodest|document|rig|add_bone|bind_rig|pose_bone|deform|clip|keyframe|film|add_shot|world|spawn|set_pos|get_pos|set_rot|set_vel|add_camera|add_light|step_physics|simulate|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|println|str|int|float|len|push)\\b(?=\\s*\\(|\\s*$)"
     },
     "named-argument": {
       "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(:)(?!\\s*(?://.*|#.*)?$)",

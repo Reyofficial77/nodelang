@@ -3,12 +3,21 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+IS_TERMUX=0
+if [ -n "${TERMUX_VERSION:-}" ] || [ -d "/data/data/com.termux/files/usr" ]; then
+  IS_TERMUX=1
+fi
+
 if command -v python3 >/dev/null 2>&1; then
   PY="python3"
 elif command -v python >/dev/null 2>&1; then
   PY="python"
 else
-  echo "Error: Python 3.10+ not found. Please install Python first." >&2
+  if [ "$IS_TERMUX" -eq 1 ]; then
+    echo "Error: Python 3.10+ not found. On Termux run: pkg install python" >&2
+  else
+    echo "Error: Python 3.10+ not found. Please install Python first." >&2
+  fi
   exit 1
 fi
 

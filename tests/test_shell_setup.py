@@ -75,6 +75,10 @@ class TestShellSetup(unittest.TestCase):
             home = Path(tmp)
             self.assertEqual(detect_shells(home=home, platform="darwin", env_shell="/bin/zsh"), ["zsh"])
             self.assertEqual(detect_shells(home=home, platform="linux", env_shell="/usr/bin/bash"), ["bash"])
+            self.assertEqual(
+                detect_shells(home=home, platform="linux", env_shell="/data/data/com.termux/files/usr/bin/bash"),
+                ["bash"],
+            )
             self.assertEqual(detect_shells(home=home, platform="linux", env_shell="/usr/bin/fish"), ["fish"])
             self.assertEqual(detect_shells(home=home, platform="darwin", env_shell=""), ["zsh"])
             self.assertEqual(detect_shells(home=home, platform="linux", env_shell=""), ["bash"])

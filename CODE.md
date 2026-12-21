@@ -183,7 +183,7 @@ clone(blok):
 ### Utilitas
 | Fungsi | Penjelasan |
 | :--- | :--- |
-| `print(...)` | Mencetak teks/nilai ke terminal. |
+| `print(...)` / `println(...)` | Mencetak teks/nilai ke console (mis. `println("Hello world")`). |
 | `str(x)`, `int(x)`, `float(x)` | Konversi tipe data. |
 | `len(x)` | Panjang list atau string. |
 | `push(list, item)` | Menambahkan elemen ke list. |

@@ -30,12 +30,17 @@ function findPython() {
   return null;
 }
 
+const isTermux =
+  process.platform === "android" ||
+  Boolean(process.env.TERMUX_VERSION) ||
+  (process.env.PREFIX || "").includes("com.termux");
+
 const py = findPython();
 if (!py) {
-  console.error(
-    "Error: Python 3.10+ is required to run @nodelang/cli.\n" +
-      "Install Python 3.10+ or set NODELANG_PYTHON to your python executable path."
-  );
+  const hint = isTermux
+    ? "On Termux, run: pkg install python"
+    : "Install Python 3.10+ or set NODELANG_PYTHON to your python executable path.";
+  console.error(`Error: Python 3.10+ is required to run @nodelang/cli.\n${hint}`);
   process.exit(1);
 }
 

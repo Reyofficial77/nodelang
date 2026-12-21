@@ -82,6 +82,13 @@ class TestInterpreter(unittest.TestCase):
         self.assertIn("div.node:3:", diag)
         self.assertIn("Division by zero", diag)
 
+    def test_println_builtin(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            result, _ = run_source('println("Hello world")')
+        self.assertIsNone(result)
+        self.assertEqual(buf.getvalue().strip(), "Hello world")
+
     def test_examples_run_end_to_end(self) -> None:
         for example_name, expected_obj, min_objects in [
             ("cube.node", "out/cube.obj", 1),

@@ -13,10 +13,40 @@ const configHome = process.env.NODELANG_HOME
 const configPath = path.join(configHome, "config.json");
 const serversPath = path.join(configHome, "servers.json");
 
+const isTermux =
+  process.platform === "android" ||
+  Boolean(process.env.TERMUX_VERSION) ||
+  (process.env.PREFIX || "").includes("com.termux");
+
+const BANNER = [
+  "███╗   ██╗ ██████╗ ██████╗ ███████╗██╗      █████╗ ███╗   ██╗ ██████╗ ",
+  "████╗  ██║██╔═══██╗██╔══██╗██╔════╝██║     ██╔══██╗████╗  ██║██╔════╝ ",
+  "██╔██╗ ██║██║   ██║██║  ██║█████╗  ██║     ███████║██╔██╗ ██║██║  ███╗",
+  "██║╚██╗██║██║   ██║██║  ██║██╔══╝  ██║     ██╔══██║██║╚██╗██║██║   ██║",
+  "██║ ╚████║╚██████╔╝██████╔╝███████╗███████╗██║  ██║██║ ╚████║╚██████╔╝",
+  "╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ",
+  "                   [ // NPM SETUP // v0.1.1 // ]                      ",
+];
+
+const HOSTS = ["127.0.0.1", "0.0.0.0"];
+const FORMATS = ["glb", "obj", "stl", "gltf", "ply", "3mf", "usda", "dae"];
+
+const orange = (s, c) => (c ? `\x1b[1;38;5;208m${s}\x1b[0m` : s);
+const deepOrange = (s, c) => (c ? `\x1b[38;5;202m${s}\x1b[0m` : s);
+const amber = (s, c) => (c ? `\x1b[38;5;214m${s}\x1b[0m` : s);
+const dim = (s, c) => (c ? `\x1b[38;5;245m${s}\x1b[0m` : s);
+const selected = (s, c) => (c ? `\x1b[1;38;5;16;48;5;208m${s}\x1b[0m` : s);
+
+function hasTermuxOpenUrl() {
+  if (!isTermux) return false;
+  const res = spawnSync("which", ["termux-open-url"], { stdio: "ignore" });
+  return res.status === 0;
+}
+
 const DEFAULTS = {
   host: "127.0.0.1",
   port: 6969,
-  open_browser: true,
+  open_browser: !isTermux || hasTermuxOpenUrl(),
   default_export_format: "glb",
   workspace: "",
 };
@@ -120,107 +150,224 @@ function parseYesNo(raw, fallback) {
   return fallback;
 }
 
-function createLineReader() {
-  if (process.stdin.isTTY) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    return {
-      ask: (prompt) => new Promise((resolve) => rl.question(prompt, resolve)),
-      close: () => rl.close(),
+function readKeyTTY() {
+  return new Promise((resolve) => {
+    const onData = (buf) => {
+      cleanup();
+      const s = buf.toString("utf-8");
+      if (s === "\x1b[A") return resolve("UP");
+      if (s === "\x1b[B") return resolve("DOWN");
+      if (s === "\x1b[C") return resolve("RIGHT");
+      if (s === "\x1b[D") return resolve("LEFT");
+      if (s === "\r" || s === "\n") return resolve("ENTER");
+      if (s === "\x03") return resolve("CTRL_C");
+      if (s === "\x1b") return resolve("ESC");
+      if (s === "\t") return resolve("DOWN");
+      resolve(s.toLowerCase());
     };
+    const cleanup = () => {
+      process.stdin.removeListener("data", onData);
+      try {
+        process.stdin.setRawMode(false);
+      } catch (_) {}
+      process.stdin.pause();
+    };
+    try {
+      process.stdin.setRawMode(true);
+    } catch (_) {}
+    process.stdin.resume();
+    process.stdin.once("data", onData);
+  });
+}
+
+function askLineTTY(prompt) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) =>
+    rl.question(prompt, (ans) => {
+      rl.close();
+      resolve(ans);
+    })
+  );
+}
+
+async function runArrowMenuTTY(py) {
+  const useColor = Boolean(process.stdout.isTTY);
+  let cfg = loadExistingConfig();
+  let installHook = true;
+  let cursor = 0;
+  let notice = "";
+  let done = false;
+  let saved = false;
+
+  const rows = () => [
+    ["Studio Port", String(cfg.port)],
+    ["Bind Host", cfg.host],
+    ["Auto-open Browser", cfg.open_browser ? "ON" : "OFF"],
+    ["Default Export Format", cfg.default_export_format.toUpperCase()],
+    ["Default Workspace", cfg.workspace || "(active directory)"],
+    ["Install 'node' Wrapper", installHook ? "YES" : "NO"],
+    ["[ Save & Apply ]", ""],
+    ["[ Reset Defaults ]", ""],
+    ["[ Cancel / Exit ]", ""],
+  ];
+
+  const render = () => {
+    const list = rows();
+    const border = deepOrange("+" + "-".repeat(70) + "+", useColor);
+    const out = BANNER.map((l, i) => (i < 3 ? orange(l, useColor) : i < 6 ? deepOrange(l, useColor) : amber(l, useColor)));
+    out.push(border);
+    list.forEach(([label, val], idx) => {
+      const sel = idx === cursor;
+      const body = `${sel ? ">> " : "   "}${val ? label.padEnd(28) + " : " + val : label}`.padEnd(68);
+      const styled = sel ? selected(body, useColor) : idx === 6 ? amber(body, useColor) : body;
+      out.push(deepOrange("| ", useColor) + styled + deepOrange(" |", useColor));
+      if (idx === 5) out.push(border);
+    });
+    out.push(border);
+    if (notice) out.push(amber(`  > ${notice}`, useColor));
+    out.push(dim("  Up/Down: Move  |  Left/Right: Change  |  Enter: Select/Edit  |  Q: Exit", useColor));
+    process.stdout.write("\x1b[2J\x1b[H" + out.join("\n") + "\n");
+  };
+
+  process.stdout.write("\x1b[?25l");
+  try {
+    while (!done) {
+      render();
+      const key = await readKeyTTY();
+      if (key === "q" || key === "ESC" || key === "CTRL_C") {
+        done = true;
+      } else if (key === "UP") {
+        cursor = (cursor - 1 + 9) % 9;
+      } else if (key === "DOWN") {
+        cursor = (cursor + 1) % 9;
+      } else if (key === "LEFT" || key === "RIGHT") {
+        const step = key === "LEFT" ? -1 : 1;
+        if (cursor === 0) cfg.port = Math.max(1, Math.min(65535, cfg.port + step));
+        else if (cursor === 1) cfg.host = HOSTS[(Math.max(0, HOSTS.indexOf(cfg.host)) + step + HOSTS.length) % HOSTS.length];
+        else if (cursor === 2) cfg.open_browser = !cfg.open_browser;
+        else if (cursor === 3) cfg.default_export_format = FORMATS[(Math.max(0, FORMATS.indexOf(cfg.default_export_format)) + step + FORMATS.length) % FORMATS.length];
+        else if (cursor === 5) installHook = !installHook;
+      } else if (key === "ENTER") {
+        if (cursor === 0) {
+          process.stdout.write("\x1b[?25h\n");
+          const raw = (await askLineTTY(`Studio Port [${cfg.port}]: `)).trim();
+          process.stdout.write("\x1b[?25l");
+          if (raw) {
+            const n = Number(raw);
+            if (Number.isInteger(n) && n >= 1 && n <= 65535) {
+              cfg.port = n;
+              notice = `Port updated to ${n}`;
+            } else notice = "Invalid port (must be 1-65535)";
+          }
+        } else if (cursor === 1) {
+          process.stdout.write("\x1b[?25h\n");
+          const raw = (await askLineTTY(`Bind Host [${cfg.host}]: `)).trim();
+          process.stdout.write("\x1b[?25l");
+          if (raw) cfg.host = raw;
+        } else if (cursor === 2) {
+          cfg.open_browser = !cfg.open_browser;
+        } else if (cursor === 3) {
+          cfg.default_export_format = FORMATS[(Math.max(0, FORMATS.indexOf(cfg.default_export_format)) + 1) % FORMATS.length];
+        } else if (cursor === 4) {
+          process.stdout.write("\x1b[?25h\n");
+          const raw = (await askLineTTY(`Default Workspace [${cfg.workspace || "active dir"}]: `)).trim();
+          process.stdout.write("\x1b[?25l");
+          cfg.workspace = raw;
+        } else if (cursor === 5) {
+          installHook = !installHook;
+        } else if (cursor === 6) {
+          saved = true;
+          done = true;
+        } else if (cursor === 7) {
+          cfg = { ...DEFAULTS };
+          installHook = true;
+          notice = `Reset to defaults (port ${DEFAULTS.port})`;
+        } else if (cursor === 8) {
+          done = true;
+        }
+      }
+    }
+  } finally {
+    process.stdout.write("\x1b[?25h\n");
   }
-  // Support piped stdin (used by automated tests and scripted installs)
+
+  if (!saved) {
+    console.log("[@nodelang/cli] Setup cancelled. Existing configuration unchanged.");
+    return;
+  }
+  saveConfig(cfg);
+  console.log(amber(`[@nodelang/cli] Saved config : ${configPath}`, useColor));
+  console.log(amber(`[@nodelang/cli] Studio URL   : http://${cfg.host}:${cfg.port}`, useColor));
+  if (installHook && py && !process.env.NODELANG_HOME) {
+    spawnSync(py.cmd, [...py.args, "-m", "nodelang", "install-shell"], {
+      stdio: "inherit",
+      env: { ...process.env, PYTHONPATH: pkgRoot },
+    });
+  }
+}
+
+async function runPipedSetup(py) {
+  const cur = loadExistingConfig();
   let lines = [];
   try {
     lines = fs.readFileSync(0, "utf-8").split(/\r?\n/);
   } catch (_) {}
   let idx = 0;
-  return {
-    ask: async (prompt) => {
-      process.stdout.write(prompt);
-      const ans = idx < lines.length ? lines[idx++] : "";
-      process.stdout.write("\n");
-      return ans;
-    },
-    close: () => {},
+  const ask = (prompt) => {
+    process.stdout.write(prompt + "\n");
+    return idx < lines.length ? lines[idx++] : "";
   };
-}
 
-async function runInteractiveSetup(py) {
-  const cur = loadExistingConfig();
-  const reader = createLineReader();
-  try {
-    console.log("\n=== NodeLang (@nodelang/cli) Setup ===");
-    console.log("Tekan Enter jika ingin menggunakan nilai default.\n");
+  BANNER.forEach((l) => console.log(l));
+  console.log("Press Enter to keep default values.\n");
 
-    let port = cur.port;
-    while (true) {
-      const rawPort = (await reader.ask(`Studio Port [${cur.port}]: `)).trim();
-      if (!rawPort) {
-        port = cur.port;
-        break;
-      }
-      const num = Number(rawPort);
-      if (Number.isInteger(num) && num >= 1 && num <= 65535) {
-        port = num;
-        break;
-      }
-      console.log("  Port tidak valid. Masukkan angka 1 - 65535.");
+  let port = cur.port;
+  while (true) {
+    const rawPort = ask(`Studio Port [${cur.port}]: `).trim();
+    if (!rawPort) break;
+    const num = Number(rawPort);
+    if (Number.isInteger(num) && num >= 1 && num <= 65535) {
+      port = num;
+      break;
     }
+    console.log("  Invalid port. Enter a number between 1 and 65535.");
+  }
+  const host = ask(`Bind Host [${cur.host}]: `).trim() || cur.host;
+  const open_browser = parseYesNo(ask(`Auto-open browser? [${cur.open_browser ? "Y/n" : "y/N"}]: `), cur.open_browser);
+  const default_export_format = ask(`Default export format [${cur.default_export_format}]: `).trim().replace(/^\./, "").toLowerCase() || cur.default_export_format;
+  const workspace = ask(`Default workspace [${cur.workspace || "active dir"}]: `).trim() || cur.workspace;
 
-    const host = (await reader.ask(`Bind Host [${cur.host}]: `)).trim() || cur.host;
-    const openHint = cur.open_browser ? "Y/n" : "y/N";
-    const open_browser = parseYesNo(
-      await reader.ask(`Auto-open browser saat server start? [${openHint}]: `),
-      cur.open_browser
-    );
-    const default_export_format =
-      (await reader.ask(`Default export format [${cur.default_export_format}]: `))
-        .trim()
-        .replace(/^\./, "")
-        .toLowerCase() || cur.default_export_format;
-    const wsLabel = cur.workspace || "folder aktif saat dijalankan";
-    const rawWs = (await reader.ask(`Default workspace directory [${wsLabel}]: `)).trim();
-    const workspace = rawWs || cur.workspace;
+  const cfg = { host, port, open_browser, default_export_format, workspace };
+  saveConfig(cfg);
+  console.log(`\n[@nodelang/cli] Saved config to ${configPath}`);
+  console.log(`[@nodelang/cli] Default Studio: http://${cfg.host}:${cfg.port}`);
 
-    const cfg = { host, port, open_browser, default_export_format, workspace };
-    saveConfig(cfg);
-    console.log(`\n[@nodelang/cli] Konfigurasi tersimpan di ${configPath}`);
-    console.log(`[@nodelang/cli] Studio default: http://${cfg.host}:${cfg.port}`);
-
-    const installHook = parseYesNo(
-      await reader.ask("Install smart `node` shell wrapper sekarang? [Y/n]: "),
-      true
-    );
-    if (installHook && py && !process.env.NODELANG_HOME) {
-      const env = { ...process.env, PYTHONPATH: pkgRoot };
-      spawnSync(py.cmd, [...py.args, "-m", "nodelang", "install-shell"], {
-        stdio: "inherit",
-        env,
-      });
-    }
-  } finally {
-    reader.close();
+  const installHook = parseYesNo(ask("Install smart `node` shell wrapper now? [Y/n]: "), true);
+  if (installHook && py && !process.env.NODELANG_HOME) {
+    spawnSync(py.cmd, [...py.args, "-m", "nodelang", "install-shell"], {
+      stdio: "inherit",
+      env: { ...process.env, PYTHONPATH: pkgRoot },
+    });
   }
 }
 
 async function main() {
   const py = findPython();
   if (!py) {
-    console.warn(
-      "[@nodelang/cli] Note: Python 3.10+ was not detected in PATH. Install Python 3.10+ before running `nodelang`."
-    );
+    const installHint = isTermux
+      ? "Run `pkg install python` on Termux before running `nodelang`."
+      : "Install Python 3.10+ before running `nodelang`.";
+    console.warn(`[@nodelang/cli] Note: Python 3.10+ was not detected in PATH. ${installHint}`);
   }
 
   const forceInteractive = process.argv.includes("--interactive");
-  const isInteractive =
-    forceInteractive ||
-    (!process.env.CI &&
-      process.env.NODELANG_NONINTERACTIVE !== "1" &&
-      Boolean(process.stdin.isTTY) &&
-      Boolean(process.stdout.isTTY));
-
-  if (isInteractive) {
-    await runInteractiveSetup(py);
+  const isTTY = Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY);
+  if (isTTY && !process.env.CI && process.env.NODELANG_NONINTERACTIVE !== "1") {
+    await runArrowMenuTTY(py);
+    return;
+  }
+  if (forceInteractive) {
+    await runPipedSetup(py);
     return;
   }
 
@@ -229,7 +376,7 @@ async function main() {
   }
   console.log(
     `[@nodelang/cli] Installed with default Studio port ${DEFAULTS.port} (${configPath}).\n` +
-      "  Tip: run `nodelang setup` (or reinstall with `--foreground-scripts`) to customize port & settings.\n" +
+      "  Tip: run `nodelang setup` (or reinstall with `--foreground-scripts`) for the interactive orange setup menu.\n" +
       "  Tip: run `node src-cli` for the interactive terminal SRC panel."
   );
 }

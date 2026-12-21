@@ -1,11 +1,105 @@
-"""Persistent user configuration and interactive setup wizard for NodeLang."""
+"""Persistent user configuration and orange hacker-style arrow-key setup TUI for NodeLang."""
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Callable
+
+EXPORT_FORMAT_CHOICES: tuple[str, ...] = ("glb", "obj", "stl", "gltf", "ply", "3mf", "usda", "dae")
+HOST_CHOICES: tuple[str, ...] = ("127.0.0.1", "0.0.0.0")
+
+ORANGE_BANNER: tuple[str, ...] = (
+    "███╗   ██╗ ██████╗ ██████╗ ███████╗██╗      █████╗ ███╗   ██╗ ██████╗ ",
+    "████╗  ██║██╔═══██╗██╔══██╗██╔════╝██║     ██╔══██╗████╗  ██║██╔════╝ ",
+    "██╔██╗ ██║██║   ██║██║  ██║█████╗  ██║     ███████║██╔██╗ ██║██║  ███╗",
+    "██║╚██╗██║██║   ██║██║  ██║██╔══╝  ██║     ██╔══██║██║╚██╗██║██║   ██║",
+    "██║ ╚████║╚██████╔╝██████╔╝███████╗███████╗██║  ██║██║ ╚████║╚██████╔╝",
+    "╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ",
+    "                    [ // SETUP // v0.1.1 // ]                         ",
+)
+
+
+def _orange(text: str, use_color: bool) -> str:
+    return f"\x1b[1;38;5;208m{text}\x1b[0m" if use_color else text
+
+
+def _amber(text: str, use_color: bool) -> str:
+    return f"\x1b[38;5;214m{text}\x1b[0m" if use_color else text
+
+
+def _deep_orange(text: str, use_color: bool) -> str:
+    return f"\x1b[38;5;202m{text}\x1b[0m" if use_color else text
+
+
+def _dim(text: str, use_color: bool) -> str:
+    return f"\x1b[38;5;245m{text}\x1b[0m" if use_color else text
+
+
+def _selected(text: str, use_color: bool) -> str:
+    # Black text on bright orange background (zero green!)
+    return f"\x1b[1;38;5;16;48;5;208m{text}\x1b[0m" if use_color else text
+
+
+def _enable_windows_ansi() -> bool:
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)
+        if handle in (0, -1):
+            return False
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004))
+    except Exception:
+        return False
+
+
+def _read_key() -> str:
+    if os.name == "nt":
+        import msvcrt
+
+        ch = msvcrt.getwch()
+        if ch in ("\x00", "\xe0"):
+            return {"H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT"}.get(msvcrt.getwch(), "")
+        if ch in ("\r", "\n"):
+            return "ENTER"
+        if ch == "\x1b":
+            return "ESC"
+        if ch == "\x03":
+            return "CTRL_C"
+        if ch == "\t":
+            return "DOWN"
+        return ch.lower()
+
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        ch = sys.stdin.read(1)
+        if ch == "\x1b":
+            seq = sys.stdin.read(1)
+            if seq == "[":
+                return {"A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT"}.get(sys.stdin.read(1), "ESC")
+            return "ESC"
+        if ch in ("\r", "\n"):
+            return "ENTER"
+        if ch == "\x03":
+            return "CTRL_C"
+        if ch == "\t":
+            return "DOWN"
+        return ch.lower()
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
 def _config_home() -> Path:
@@ -162,6 +256,177 @@ def _parse_yes_no(raw: str, default: bool) -> bool:
     return default
 
 
+class SetupMenuApp:
+    """Stateful arrow-key + Enter interactive setup menu with an orange hacker banner."""
+
+    ROW_COUNT = 9
+
+    def __init__(self, initial: dict[str, Any], *, install_shell_default: bool = True) -> None:
+        self.cfg: dict[str, Any] = dict(initial)
+        self.install_shell: bool = install_shell_default
+        self.cursor: int = 0
+        self.done: bool = False
+        self.saved: bool = False
+        self.notice: str = ""
+
+    def _rows(self) -> list[tuple[str, str]]:
+        ws = str(self.cfg.get("workspace") or "").strip() or "(active directory)"
+        return [
+            ("Studio Port", str(self.cfg["port"])),
+            ("Bind Host", str(self.cfg["host"])),
+            ("Auto-open Browser", "ON" if self.cfg["open_browser"] else "OFF"),
+            ("Default Export Format", str(self.cfg["default_export_format"]).upper()),
+            ("Default Workspace", ws),
+            ("Install 'node' Wrapper", "YES" if self.install_shell else "NO"),
+            ("[ Save & Apply ]", ""),
+            ("[ Reset Defaults ]", ""),
+            ("[ Cancel / Exit ]", ""),
+        ]
+
+    def _cycle_host(self, step: int) -> None:
+        cur = str(self.cfg["host"])
+        if cur in HOST_CHOICES:
+            idx = (HOST_CHOICES.index(cur) + step) % len(HOST_CHOICES)
+            self.cfg["host"] = HOST_CHOICES[idx]
+        else:
+            self.cfg["host"] = HOST_CHOICES[0]
+
+    def _cycle_format(self, step: int) -> None:
+        cur = str(self.cfg["default_export_format"]).lower()
+        if cur in EXPORT_FORMAT_CHOICES:
+            idx = (EXPORT_FORMAT_CHOICES.index(cur) + step) % len(EXPORT_FORMAT_CHOICES)
+            self.cfg["default_export_format"] = EXPORT_FORMAT_CHOICES[idx]
+        else:
+            self.cfg["default_export_format"] = EXPORT_FORMAT_CHOICES[0]
+
+    def handle_key(
+        self,
+        key: str,
+        *,
+        edit_fn: Callable[[str, str], str] | None = None,
+    ) -> str:
+        if key in ("q", "ESC", "CTRL_C"):
+            self.done = True
+            self.saved = False
+            return "CANCEL"
+        if key == "UP":
+            self.cursor = (self.cursor - 1) % self.ROW_COUNT
+            return "MOVE"
+        if key == "DOWN":
+            self.cursor = (self.cursor + 1) % self.ROW_COUNT
+            return "MOVE"
+        if key in ("LEFT", "RIGHT"):
+            step = -1 if key == "LEFT" else 1
+            if self.cursor == 0:
+                self.cfg["port"] = max(1, min(65535, int(self.cfg["port"]) + step))
+                return "UPDATE"
+            if self.cursor == 1:
+                self._cycle_host(step)
+                return "UPDATE"
+            if self.cursor == 2:
+                self.cfg["open_browser"] = not bool(self.cfg["open_browser"])
+                return "UPDATE"
+            if self.cursor == 3:
+                self._cycle_format(step)
+                return "UPDATE"
+            if self.cursor == 5:
+                self.install_shell = not self.install_shell
+                return "UPDATE"
+            return "NONE"
+        if key == "ENTER":
+            if self.cursor == 0 and edit_fn is not None:
+                raw = edit_fn(f"Studio Port [{self.cfg['port']}]: ", str(self.cfg["port"])).strip()
+                if raw:
+                    try:
+                        p = int(raw)
+                        if 1 <= p <= 65535:
+                            self.cfg["port"] = p
+                            self.notice = f"Port updated to {p}"
+                        else:
+                            self.notice = "Invalid port (must be 1-65535)"
+                    except ValueError:
+                        self.notice = "Invalid port number"
+                return "UPDATE"
+            if self.cursor == 1:
+                if edit_fn is not None:
+                    raw = edit_fn(f"Bind Host [{self.cfg['host']}]: ", str(self.cfg["host"])).strip()
+                    if raw:
+                        self.cfg["host"] = raw
+                else:
+                    self._cycle_host(1)
+                return "UPDATE"
+            if self.cursor == 2:
+                self.cfg["open_browser"] = not bool(self.cfg["open_browser"])
+                return "UPDATE"
+            if self.cursor == 3:
+                self._cycle_format(1)
+                return "UPDATE"
+            if self.cursor == 4 and edit_fn is not None:
+                cur_ws = str(self.cfg.get("workspace") or "")
+                raw = edit_fn(f"Default Workspace [{cur_ws or 'active dir'}]: ", cur_ws).strip()
+                self.cfg["workspace"] = raw
+                return "UPDATE"
+            if self.cursor == 5:
+                self.install_shell = not self.install_shell
+                return "UPDATE"
+            if self.cursor == 6:
+                self.done = True
+                self.saved = True
+                return "SAVE"
+            if self.cursor == 7:
+                self.cfg = dict(DEFAULT_USER_CONFIG)
+                self.install_shell = True
+                self.notice = "Reset to defaults (port 6969)."
+                return "RESET"
+            if self.cursor == 8:
+                self.done = True
+                self.saved = False
+                return "CANCEL"
+        return "NONE"
+
+    def render(self, *, use_color: bool = True) -> str:
+        lines: list[str] = []
+        for idx, art in enumerate(ORANGE_BANNER):
+            if idx < 3:
+                lines.append(_orange(art, use_color))
+            elif idx < 6:
+                lines.append(_deep_orange(art, use_color))
+            else:
+                lines.append(_amber(art, use_color))
+
+        border = _deep_orange("+" + "-" * 70 + "+", use_color)
+        lines.append(border)
+        for idx, (label, val) in enumerate(self._rows()):
+            is_sel = idx == self.cursor
+            pointer = ">> " if is_sel else "   "
+            if val:
+                body = f"{pointer}{label:<28} : {val}"
+            else:
+                body = f"{pointer}{label}"
+            padded = f"{body:<68}"
+            styled = _selected(padded, use_color) if is_sel else (
+                _amber(padded, use_color) if idx == 6 else padded
+            )
+            lines.append(_deep_orange("| ", use_color) + styled + _deep_orange(" |", use_color))
+            if idx == 5:
+                lines.append(border)
+        lines.append(border)
+        if self.notice:
+            lines.append(_amber(f"  > {self.notice}", use_color))
+        lines.append(_dim("  Up/Down: Move  |  Left/Right: Change  |  Enter: Select/Edit  |  Q: Exit", use_color))
+        return "\n".join(lines)
+
+
+def _apply_shell_wrapper(print_fn: Callable[[str], None]) -> None:
+    from .shell_setup import detect_shells, get_profile_path, install_to_file, reload_hint, render_hook
+
+    for sh in detect_shells():
+        profile = get_profile_path(sh)
+        status = install_to_file(profile, render_hook(sh))
+        print_fn(f"  [{sh}] {status}: {profile}")
+        print_fn(f"         Reload: {reload_hint(sh, profile)}")
+
+
 def run_setup_wizard(
     *,
     config_path: Path | str | None = None,
@@ -170,12 +435,55 @@ def run_setup_wizard(
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
 ) -> dict[str, Any]:
-    """Run an interactive setup wizard; pressing Enter keeps the default value."""
+    """Run the orange interactive arrow-key setup TUI (falls back to line prompts when non-TTY)."""
     is_custom_path = config_path is not None
     current = load_user_config(config_path)
+    default_install_shell = (not is_custom_path) if install_shell is None else install_shell
 
-    print_fn("=== NodeLang Interactive Configuration ===")
-    print_fn("Tekan Enter untuk menggunakan nilai default.\n")
+    # Interactive orange banner + arrow-key menu when running in a real terminal
+    if input_fn is input and sys.stdin.isatty() and sys.stdout.isatty():
+        use_color = _enable_windows_ansi()
+        app = SetupMenuApp(current, install_shell_default=default_install_shell)
+
+        def _edit(prompt: str, _current: str) -> str:
+            sys.stdout.write("\x1b[?25h\n")
+            sys.stdout.flush()
+            try:
+                return input(prompt)
+            finally:
+                sys.stdout.write("\x1b[?25l")
+                sys.stdout.flush()
+
+        sys.stdout.write("\x1b[?25l")
+        sys.stdout.flush()
+        try:
+            while not app.done:
+                sys.stdout.write("\x1b[2J\x1b[H")
+                sys.stdout.write(app.render(use_color=use_color) + "\n")
+                sys.stdout.flush()
+                app.handle_key(_read_key(), edit_fn=_edit)
+        except KeyboardInterrupt:
+            app.saved = False
+        finally:
+            sys.stdout.write("\x1b[?25h\n")
+            sys.stdout.flush()
+
+        if not app.saved:
+            print_fn("Setup cancelled. No changes were saved.")
+            return current
+
+        saved_cfg = save_user_config(app.cfg, config_path)
+        saved_srv = sync_default_server_entry(app.cfg, servers_path)
+        if app.install_shell and not is_custom_path:
+            _apply_shell_wrapper(print_fn)
+        print_fn(_amber(f"Saved config : {saved_cfg}", use_color))
+        print_fn(_amber(f"SRC default  : {saved_srv} (http://{app.cfg['host']}:{app.cfg['port']})", use_color))
+        return app.cfg
+
+    # Non-TTY / automated test line-prompt fallback
+    for art in ORANGE_BANNER:
+        print_fn(art)
+    print_fn("Press Enter to keep default values.\n")
 
     port_default = int(current["port"])
     while True:
@@ -190,21 +498,20 @@ def run_setup_wizard(
                 break
         except ValueError:
             pass
-        print_fn("  Port tidak valid. Masukkan angka 1 - 65535.")
+        print_fn("  Invalid port. Enter a number between 1 and 65535.")
 
     host_default = str(current["host"])
     host = input_fn(f"Bind Host [{host_default}]: ").strip() or host_default
 
     open_default = bool(current["open_browser"])
     open_hint = "Y/n" if open_default else "y/N"
-    raw_open = input_fn(f"Auto-open browser saat server start? [{open_hint}]: ")
-    open_browser = _parse_yes_no(raw_open, open_default)
+    open_browser = _parse_yes_no(input_fn(f"Auto-open browser on server start? [{open_hint}]: "), open_default)
 
     fmt_default = str(current["default_export_format"])
     default_fmt = (input_fn(f"Default export format [{fmt_default}]: ").strip().lstrip(".").lower()) or fmt_default
 
     ws_default = str(current["workspace"])
-    ws_label = ws_default if ws_default else "folder aktif saat dijalankan"
+    ws_label = ws_default if ws_default else "active directory"
     raw_ws = input_fn(f"Default workspace directory [{ws_label}]: ").strip()
     workspace = raw_ws if raw_ws else ws_default
 
@@ -219,18 +526,10 @@ def run_setup_wizard(
     saved_cfg = save_user_config(cfg, config_path)
     saved_srv = sync_default_server_entry(cfg, servers_path)
 
-    should_install_shell = (not is_custom_path) if install_shell is None else install_shell
-    if should_install_shell:
-        raw_hook = input_fn("Install smart `node` shell wrapper sekarang? [Y/n]: ")
-        if _parse_yes_no(raw_hook, True):
-            from .shell_setup import detect_shells, get_profile_path, install_to_file, reload_hint, render_hook
+    if default_install_shell:
+        if _parse_yes_no(input_fn("Install smart `node` shell wrapper now? [Y/n]: "), True):
+            _apply_shell_wrapper(print_fn)
 
-            for sh in detect_shells():
-                profile = get_profile_path(sh)
-                status = install_to_file(profile, render_hook(sh))
-                print_fn(f"  [{sh}] {status}: {profile}")
-                print_fn(f"         Reload: {reload_hint(sh, profile)}")
-
-    print_fn(f"\nKonfigurasi tersimpan: {saved_cfg}")
-    print_fn(f"Default server SRC   : {saved_srv} (http://{host}:{port})")
+    print_fn(f"\nConfiguration saved: {saved_cfg}")
+    print_fn(f"Default SRC server : {saved_srv} (http://{host}:{port})")
     return cfg

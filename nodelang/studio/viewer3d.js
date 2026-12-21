@@ -35,6 +35,10 @@ class NodeViewer3D {
     this._bindControls();
     this.resize();
     window.addEventListener("resize", () => this.resize());
+    if (typeof ResizeObserver !== "undefined" && this.canvas.parentElement) {
+      this._resizeObserver = new ResizeObserver(() => this.resize());
+      this._resizeObserver.observe(this.canvas.parentElement);
+    }
 
     this._lastTime = performance.now();
     this._loop = (now) => {
@@ -222,6 +226,72 @@ class NodeViewer3D {
       },
       { passive: false }
     );
+
+    // Touch controls: 1-finger orbit, 2-finger pinch zoom + pan
+    let touchState = null;
+    const touchDist = (t0, t1) => Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const touchMid = (t0, t1) => [(t0.clientX + t1.clientX) * 0.5, (t0.clientY + t1.clientY) * 0.5];
+
+    this.canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) {
+          touchState = { mode: "orbit", x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length >= 2) {
+          const [mx, my] = touchMid(e.touches[0], e.touches[1]);
+          touchState = {
+            mode: "pinch",
+            dist: Math.max(1, touchDist(e.touches[0], e.touches[1])),
+            mx,
+            my,
+          };
+        }
+        e.preventDefault();
+      },
+      { passive: false }
+    );
+
+    this.canvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!touchState) return;
+        e.preventDefault();
+        if (e.touches.length === 1 && touchState.mode === "orbit") {
+          const dx = e.touches[0].clientX - touchState.x;
+          const dy = e.touches[0].clientY - touchState.y;
+          touchState.x = e.touches[0].clientX;
+          touchState.y = e.touches[0].clientY;
+          this.yaw -= dx * 0.01;
+          this.pitch = Math.max(-1.48, Math.min(1.48, this.pitch + dy * 0.01));
+        } else if (e.touches.length >= 2) {
+          const d = Math.max(1, touchDist(e.touches[0], e.touches[1]));
+          const [mx, my] = touchMid(e.touches[0], e.touches[1]);
+          if (touchState.mode !== "pinch") {
+            touchState = { mode: "pinch", dist: d, mx, my };
+            return;
+          }
+          const ratio = touchState.dist / d;
+          this.distance = Math.max(0.5, Math.min(250, this.distance * ratio));
+          const dx = mx - touchState.mx;
+          const dy = my - touchState.my;
+          const scale = this.distance * 0.002;
+          const right = [Math.cos(this.yaw), 0, -Math.sin(this.yaw)];
+          this.target[0] -= right[0] * dx * scale;
+          this.target[2] -= right[2] * dx * scale;
+          this.target[1] += dy * scale;
+          touchState.dist = d;
+          touchState.mx = mx;
+          touchState.my = my;
+        }
+      },
+      { passive: false }
+    );
+
+    const endTouch = () => {
+      touchState = null;
+    };
+    this.canvas.addEventListener("touchend", endTouch);
+    this.canvas.addEventListener("touchcancel", endTouch);
   }
 
   resize() {

@@ -542,6 +542,16 @@ const BUILTINS = [
     example: 'print("done", 42)',
   },
   {
+    name: "println",
+    category: "util",
+    signature: "println(...values)",
+    snippet: 'println("${1:Hello world}")',
+    pipeable: false,
+    params: [{ name: "values", default: null, doc: "Values to print" }],
+    description: "Print values to console followed by a newline.",
+    example: 'println("Hello world")',
+  },
+  {
     name: "str",
     category: "util",
     signature: "str(value)",

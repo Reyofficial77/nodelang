@@ -13,7 +13,7 @@ from .interpreter import Interpreter
 from .lexer import tokenize
 from .parser import parse
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "__version__",

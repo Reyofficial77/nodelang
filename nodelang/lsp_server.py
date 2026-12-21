@@ -250,6 +250,7 @@ _BUILTINS: tuple[BuiltinDoc, ...] = (
 
     # Utilities
     BuiltinDoc("print", "util", "print(...args)", "print(${1:value})", "Print values separated by spaces.", (("args", None, "Values"),)),
+    BuiltinDoc("println", "util", "println(...values)", 'println("${1:Hello world}")', "Print values to console followed by a newline.", (("values", None, "Values to print"),)),
     BuiltinDoc("str", "util", "str(value)", "str(${1:value})", "Convert value to string.", (("value", None, "Value"),)),
     BuiltinDoc("int", "util", "int(value)", "int(${1:value})", "Convert value to integer.", (("value", None, "Value"),)),
     BuiltinDoc("float", "util", "float(value)", "float(${1:value})", "Convert value to float.", (("value", None, "Value"),)),

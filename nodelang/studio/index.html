@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>NodeLang 3D Studio</title>
   <link rel="icon" type="image/png" href="/logo.png">
   <link rel="stylesheet" href="/assets/style.css">
@@ -10,6 +10,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
+      <button class="btn btn-subtle mobile-drawer-btn" id="btnToggleSidebar" aria-expanded="false" aria-controls="studioSidebar" title="Open files &amp; meshes panel">Files</button>
       <img src="/logo.png" alt="NodeLang" class="brand-logo">
       <span class="brand-title">NodeLang <span class="brand-badge">Studio</span></span>
     </div>
@@ -42,10 +43,11 @@
 
   <main class="studio layout-split" id="studioMain">
     <!-- Left Sidebar: Files & Meshes (3dviewer.net style) -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="studioSidebar">
       <div class="sidebar-tabs">
         <button class="tab-btn active" data-tab="files">Files</button>
         <button class="tab-btn" data-tab="meshes">Meshes <span class="count-badge" id="meshCountBadge">0</span></button>
+        <button class="btn btn-xs btn-ghost sidebar-close-btn" id="btnCloseSidebar" aria-label="Close panel">✕</button>
       </div>
 
       <div class="tab-panel active" id="panelFiles">
@@ -77,6 +79,7 @@
         <ul class="mesh-list" id="meshList"></ul>
       </div>
     </aside>
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
 
     <!-- Code Editor Pane -->
     <section class="editor-pane" id="editorPane">
@@ -144,6 +147,13 @@
       </div>
     </section>
   </main>
+
+  <nav class="mobile-nav" id="mobileNav" aria-label="Studio navigation">
+    <button class="mobile-nav-btn" data-mobile-view="files" type="button">Files</button>
+    <button class="mobile-nav-btn" data-mobile-view="editor" type="button">Editor</button>
+    <button class="mobile-nav-btn" data-mobile-view="viewer" type="button">3D View</button>
+    <button class="mobile-nav-btn active" data-mobile-view="split" type="button">Split</button>
+  </nav>
 
   <!-- Workspace Folder Picker Modal -->
   <div class="modal-backdrop hidden" id="folderModal">

@@ -7,12 +7,13 @@ and single-key shortcuts on Windows (`msvcrt`), macOS, and Linux (`termios`/`tty
 from __future__ import annotations
 
 import os
+import shutil
 import sys
-import webbrowser
 from pathlib import Path
 from typing import Callable
 
 from .config import load_user_config
+from .server import open_browser_url
 from .src_control import (
     DEFAULT_CONFIG_PATH,
     SERVER_PRESETS,
@@ -120,7 +121,7 @@ class SrcCliApp:
         self,
         manager: ServerManager,
         *,
-        open_url_fn: Callable[[str], object] = webbrowser.open,
+        open_url_fn: Callable[[str], object] = open_browser_url,
         prompt_fn: Callable[[str, ServerConfig | None], bool] | None = None,
     ) -> None:
         self.manager = manager
@@ -262,9 +263,95 @@ class SrcCliApp:
             return "QUIT"
         return "NONE"
 
+    def _render_compact(self, width: int, *, use_color: bool = True) -> str:
+        """Render a compact stacked card layout for narrow terminals (e.g., Termux portrait)."""
+        inner = max(32, width - 2)
+        border = "+" + "-" * inner + "+"
+        lines: list[str] = []
+
+        def row_line(text: str, raw_len: int | None = None) -> str:
+            visible = len(text) if raw_len is None else raw_len
+            pad = max(0, inner - visible - 2)
+            return "| " + text + " " * pad + " |"
+
+        short_labels = {"Start": "Start", "Stop": "Stop", "Restart": "Rst", "Admin": "Web", "Config": "Cfg", "Del": "Del"}
+        title = _clip("NodeLang SRC-CLI", inner - 2)
+        lines.append(border)
+        lines.append(row_line(_ansi("1;36", title, use_color), len(title)))
+        lines.append(border)
+
+        for r_idx, cfg in enumerate(self.manager.servers):
+            st = self.manager.statuses.get(cfg.id)
+            state_str = st.state.upper() if st else "STOPPED"
+            port_str = cfg.display_port() or "-"
+            badge_plain = f"[{state_str[:4]}]"
+            badge_color = "1;32" if state_str == "RUNNING" else ("1;31" if state_str == "ERROR" else "90")
+            head_left = _clip(cfg.name, max(8, inner - len(badge_plain) - len(port_str) - 6))
+            head_plain = f"{head_left} {badge_plain} :{port_str}"
+            head_styled = f"{head_left} {_ansi(badge_color, badge_plain, use_color)} :{port_str}"
+            lines.append(row_line(head_styled, len(head_plain)))
+
+            btns = self._row_buttons(r_idx)
+            parts_plain: list[str] = []
+            parts_styled: list[str] = []
+            for c_idx, label in enumerate(btns):
+                sl = short_labels.get(label, label)
+                is_sel = (self.selected_row == r_idx and self.selected_col == c_idx)
+                tok = f">{sl}<" if is_sel else f"[{sl}]"
+                parts_plain.append(tok)
+                if is_sel:
+                    parts_styled.append(_ansi("1;30;47", tok, use_color))
+                elif label == "Del" and cfg.is_default:
+                    parts_styled.append(_ansi("90", tok, use_color))
+                else:
+                    parts_styled.append(tok)
+            btn_line_plain = " ".join(parts_plain)
+            if len(btn_line_plain) <= inner - 2:
+                lines.append(row_line(" ".join(parts_styled), len(btn_line_plain)))
+            else:
+                # Wrap buttons onto 2 lines for ultra-narrow terminals
+                mid = (len(parts_plain) + 1) // 2
+                l1_p = " ".join(parts_plain[:mid])
+                l2_p = " ".join(parts_plain[mid:])
+                lines.append(row_line(" ".join(parts_styled[:mid]), len(l1_p)))
+                lines.append(row_line(" ".join(parts_styled[mid:]), len(l2_p)))
+            lines.append(border)
+
+        g_row = len(self.manager.servers)
+        g_short = {"+ Add Server": "Add", "Refresh": "Ref", "Stop All": "Stop", "Quit": "Quit"}
+        gp: list[str] = []
+        gs: list[str] = []
+        for c_idx, label in enumerate(GLOBAL_BUTTONS):
+            sl = g_short.get(label, label)
+            is_sel = (self.selected_row == g_row and self.selected_col == c_idx)
+            tok = f">{sl}<" if is_sel else f"[{sl}]"
+            gp.append(tok)
+            gs.append(_ansi("1;30;46", tok, use_color) if is_sel else tok)
+        g_plain = " ".join(gp)
+        if len(g_plain) <= inner - 2:
+            lines.append(row_line(" ".join(gs), len(g_plain)))
+        else:
+            lines.append(row_line(" ".join(gs[:2]), len(" ".join(gp[:2]))))
+            lines.append(row_line(" ".join(gs[2:]), len(" ".join(gp[2:]))))
+        lines.append(border)
+
+        if self.notice:
+            msg = _clip(self.notice, inner - 2)
+            lines.append(row_line(msg, len(msg)))
+        recent = self.manager.logs[-3:]
+        for entry in recent:
+            raw = _clip(f"[{entry.source}] {entry.message}", inner - 2)
+            lines.append(row_line(raw, len(raw)))
+        legend = _clip("Arrows:Move Enter:Click Q:Quit", inner - 2)
+        lines.append(row_line(_ansi("90", legend, use_color), len(legend)))
+        lines.append(border)
+        return "\n".join(lines)
+
     def render(self, width: int = 104, *, use_color: bool = True) -> str:
         """Render one bordered terminal frame with perfectly aligned right borders."""
         self._clamp_cursor()
+        if width < 86:
+            return self._render_compact(width, use_color=use_color)
         # Compute required inner width so action button rows never overflow the border
         min_inner = max(72, width - 2)
         for r_idx, cfg in enumerate(self.manager.servers):
@@ -462,8 +549,9 @@ def launch_src_cli(
     use_color = _enable_windows_ansi() if sys.stdout.isatty() else False
 
     if not interactive:
+        cols = shutil.get_terminal_size((104, 24)).columns
         app = SrcCliApp(manager)
-        print(app.render(use_color=use_color))
+        print(app.render(width=cols, use_color=use_color))
         return 0
 
     def _prompt(mode: str, target: ServerConfig | None) -> bool:
@@ -479,8 +567,9 @@ def launch_src_cli(
     sys.stdout.flush()
     try:
         while app.running:
+            cols = shutil.get_terminal_size((104, 24)).columns
             sys.stdout.write("\x1b[2J\x1b[H")
-            sys.stdout.write(app.render(use_color=use_color) + "\n")
+            sys.stdout.write(app.render(width=cols, use_color=use_color) + "\n")
             sys.stdout.flush()
             key = read_key()
             app.handle_key(key)

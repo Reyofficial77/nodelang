@@ -111,7 +111,7 @@
     },
     "builtins-function": {
       "name": "support.function.nodelang",
-      "match": "\\b(move|translate|rotate|scale|name|color|material|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|str|int|float|len|push|range)\\b(?=\\s*\\(|\\s*$)"
+      "match": "\\b(move|translate|rotate|scale|name|color|material|merge|group|export|load|info|template|pub|import|clone|count|area|sin|cos|tan|sqrt|abs|min|max|floor|ceil|round|pow|rad|deg|print|println|str|int|float|len|push|range)\\b(?=\\s*\\(|\\s*$)"
     },
     "named-argument": {
       "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(:)(?!\\s*(?://.*|#.*)?$)",

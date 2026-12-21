@@ -6,7 +6,7 @@
 
 **English** | [Bahasa Indonesia](docs/README.id.md) | [Bahasa Melayu](docs/README.ms.md) | [Tiếng Việt](docs/README.vi.md) | [简体中文](docs/README.zh.md) | [Filipino](docs/README.fil.md) | [日本語](docs/README.ja.md) | [한국어](docs/README.ko.md) | [Español](docs/README.es.md) | [Português](docs/README.pt.md)
 
-📚 **Documentation:** **[CODE.md](CODE.md)** (Referensi Sintaks & Fungsi `.node`) · **[COMMAND.md](COMMAND.md)** (Referensi Command CLI)
+**Documentation:** **[CODE.md](CODE.md)** (Syntax & Built-ins Reference) · **[COMMAND.md](COMMAND.md)** (CLI Command Reference)
 
 **NodeLang** is a procedural 3D modeling programming language (`.node`) that supports **13 native 3D export formats** (`.obj`+`.mtl`, `.glb`, `.gltf`, `.stl` binary/ASCII, `.ply`, `.3mf`, `.dae`/`.collada`, `.usda`/`.usd`, `.off`, `.x3d`, `.dxf`, `.scad`, `.xyz`/`.pts`) and **7 native import formats** (`.obj`, `.stl`, `.off`, `.ply`, `.glb`, `.gltf`, `.3mf`). It includes reusable **3D Templates** (`template`/`pub`/`import`), **zero-overlap cloning** (`clone`/`count`/`area` with 11 layout types), and **NodeLang 3D Studio** (`http://localhost:6969`). Version `v0.1` is written in pure Python `3.10+` with zero external dependencies and is structured along **Lexer → Parser → AST → Interpreter → Geometry Kernel → Exporters / Importers** for a clean 1:1 port to Rust in `v1`.
 
@@ -48,6 +48,15 @@ chmod +x install.sh
 # then reload your shell profile (per installer output), e.g.:
 source ~/.zshrc   # macOS (default zsh)
 source ~/.bashrc  # Linux (default bash)
+```
+
+### Termux (Android)
+```sh
+pkg update && pkg install -y nodejs python
+npm install -g @nodelang/cli --registry=https://registry.npmjs.org/ --foreground-scripts
+source ~/.bashrc
+node server start --no-open   # open http://127.0.0.1:6969 in your mobile browser
+node src-cli                  # compact terminal SRC for portrait screens
 ```
 
 ### Manual (all OSes)
@@ -112,7 +121,7 @@ Latest ready-to-install package: **`editors/vscode/dist/nodelang-1.0.0.vsix`**
 python editors/vscode/build_vsix.py --install
 ```
 
-Or install manually in VS Code: **Extensions** → **`...`** → **Install from VSIX...** → select `editors/vscode/dist/nodelang-0.4.0.vsix`.
+Or install manually in VS Code: **Extensions** → **`...`** → **Install from VSIX...** → select `editors/vscode/dist/nodelang-1.0.0.vsix`.
 *(Optional: enable the **"NodeLang Icons"** file icon theme if your active icon theme overrides the `.node` logo.)*
 
 This workspace also includes **`.vscode/`** (`settings.json`, `tasks.json`, `extensions.json`, `manifest.json`), so `*.node` files are automatically recognized as `nodelang`, semantic highlighting and autocomplete inside `export("...")` strings are active, and pressing `Ctrl+Shift+B` runs the open `.node` file immediately.
@@ -128,13 +137,15 @@ Zed reads **`extension.toml`** manifests (not `.vscode/manifest.json` / `package
 
 ```node
 // Pythonic indented pipeline style (tab / spaces after ':')
-create tanah = plane(16, 16, subdivisions: 4):
-    name("tanah")
+create ground = plane(16, 16, subdivisions: 4):
+    name("ground")
 
 cube(4):
     move(4, 4, 4)
-    name("kubus")
+    name("box_mesh")
     export("out/cube.obj")
+
+println("Hello world")
 ```
 
 ## Core Syntax
@@ -181,35 +192,35 @@ nodelang formats --check .glb
 
 Multi-format export & import example:
 ```node
-create meja = load("models/meja.obj"):
+create table = load("models/table.obj"):
     move(0, 0.5, 0)
-    export("out/meja.glb")
-    export("out/meja.stl", format: "stl_ascii")
-    export("out/meja.3mf")
+    export("out/table.glb")
+    export("out/table.stl", format: "stl_ascii")
+    export("out/table.3mf")
 ```
 
 ### 3D Templates (`template`, `pub`, `import`)
 ```node
-// examples/templates/dirt_block.node
+// templates/dirt_block.node
 pub(True)
 
-create tanah = cube(1.0, 0.78, 1.0):
+create dirt = cube(1.0, 0.78, 1.0):
     move(0, 0.39, 0)
     color("#8B5A2B")
     name("dirt")
 
-create rumput = cube(1.0, 0.22, 1.0):
+create grass = cube(1.0, 0.22, 1.0):
     move(0, 0.89, 0)
     color("#55AA44")
     name("grass")
 
-template(tanah, rumput)
+template(dirt, grass)
 ```
 ```node
-// examples/dirt_field.node
-create blok = import("dirt_block")
+// dirt_field.node
+create block = import("dirt_block")
 
-clone(blok):
+clone(block):
     count(25)
     area(expand)
     export("out/dirt_field.glb")
@@ -229,7 +240,7 @@ node server stop
 ### Math & Utilities
 - Constants: `PI`, `pi`, `TAU`
 - Math functions: `sin`, `cos`, `tan`, `sqrt`, `abs`, `min`, `max`, `floor`, `ceil`, `round`, `pow`, `rad`, `deg`
-- Utilities: `print`, `str`, `int`, `float`, `len`, `push`, `range`
+- Utilities: `print`, `println`, `str`, `int`, `float`, `len`, `push`, `range` (e.g. `println("Hello world")`)
 
 ## Rust Porting Plan (`v1`)
 
